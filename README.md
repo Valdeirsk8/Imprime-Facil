@@ -60,13 +60,27 @@ npm install
 npm start
 ```
 
+### Testes
+
+```bash
+npm test           # testes unitários e de integração (node:test, sem dependências extras)
+npm run test:e2e   # teste ponta a ponta: abre o app no Electron e gera um PDF real
+npm run test:all   # os dois
+```
+
+- **Unitários** — regras de domínio (distribuição das cópias, marcas de corte, qualidade/DPI, EXIF…) e casos de uso com portas falsas (*fakes*).
+- **Integração** — o adaptador `pdf-lib` gera um PDF de verdade, que é relido para conferir páginas, tamanho do papel e que o JPEG foi embutido **uma única vez e sem recompressão**.
+- **Ponta a ponta** (`scripts/e2e-smoke.js`) — abre a janela, arrasta imagens geradas na hora, confere a pré-visualização e salva o PDF pelo fluxo real (renderer → IPC → casos de uso). Apenas o diálogo “Salvar como” é substituído.
+
+Os testes ficam ao lado do código que testam (`*.test.js`) e não entram no executável.
+
 ### Gerar o executável
 
 ```bash
 npm run dist
 ```
 
-O executável portátil é criado em `dist/ImprimeFacil.exe` (arquivo único, ~100 MB, não precisa de instalação).
+Roda todos os testes e, se passarem, cria o executável portátil em `dist/ImprimeFacil.exe` (arquivo único, ~100 MB, não precisa de instalação).
 Na primeira execução do build, o electron-builder baixa automaticamente as ferramentas necessárias (Electron, NSIS, 7-Zip).
 
 ### Scripts disponíveis
@@ -74,30 +88,64 @@ Na primeira execução do build, o electron-builder baixa automaticamente as fer
 | Comando | Descrição |
 | --- | --- |
 | `npm start` | Abre o app em modo de desenvolvimento |
-| `npm run dist` | Gera o executável portátil em `dist/` |
+| `npm test` | Testes unitários e de integração |
+| `npm run test:e2e` | Teste ponta a ponta no Electron |
+| `npm run test:all` | Todos os testes |
+| `npm run dist` | Testa e gera o executável portátil em `dist/` |
 
-## Estrutura do projeto
+## Arquitetura
+
+O código segue **DDD** (*Domain-Driven Design*) e **Arquitetura Hexagonal** (portas e adaptadores), organizado por **feature** (*feature first*): cada pasta em `src/features` é uma fatia completa do negócio, com suas próprias camadas.
 
 ```
-├── main.js            # Processo principal do Electron: janela, diálogos de abrir/salvar
-├── preload.js         # Ponte segura (contextBridge) entre a interface e o processo principal
-├── pdf.js             # Geração do PDF com pdf-lib (posicionamento, recorte, rotação, marcas de corte)
-├── renderer/
-│   ├── index.html     # Estrutura da interface
-│   ├── styles.css     # Estilos
-│   ├── layout.js      # Algoritmo de distribuição das cópias na folha (medidas em mm)
-│   └── app.js         # Lógica da interface, carregamento da imagem, pré-visualização
-├── build/
-│   ├── icon.ico       # Ícone do executável
-│   └── icon.png       # Ícone da janela
-└── package.json       # Dependências, scripts e configuração do electron-builder
+src/
+├── app/                          # Raízes de composição (onde tudo é conectado)
+│   ├── main/                     # Processo principal do Electron: cria a janela e liga adaptadores aos casos de uso
+│   ├── preload/                  # Ponte segura (contextBridge) entre interface e processo principal
+│   └── renderer/                 # Interface: HTML/CSS, estado (store, preferências, view model) e montagem dos controles
+├── features/
+│   ├── source-image/             # Imagem de origem: abrir, detectar formato, corrigir EXIF, avaliar qualidade (DPI)
+│   ├── sheet-layout/             # Distribuição das cópias nas folhas: papéis, tamanho da cópia, algoritmo de layout
+│   └── print-export/             # Documento de impressão: posicionamento, marcas de corte, geração e gravação do PDF
+└── shared/
+    ├── domain/                   # Kernel compartilhado: unidades (mm/pt), modo de encaixe, DomainError
+    └── __fixtures__/             # Imagens mínimas usadas nos testes
 ```
+
+Dentro de cada feature:
+
+```
+features/<feature>/
+├── domain/          # Regras de negócio puras: entidades, objetos de valor, serviços de domínio. Sem I/O, sem Electron.
+├── application/     # Casos de uso + ports.js (interfaces que o caso de uso precisa do mundo externo)
+├── adapters/
+│   ├── driving/     # Adaptadores de entrada — chamam os casos de uso (ui/ na interface, ipc/ no processo principal)
+│   ├── driven/      # Adaptadores de saída — implementam as portas (pdf-lib, diálogos do Electron, disco, canvas)
+│   └── ipcChannels.js
+└── index.js         # API pública da feature (somente domínio e aplicação)
+```
+
+**Regra de dependência:** `domain` não depende de nada externo; `application` depende só do domínio e das portas; `adapters` dependem das camadas internas — nunca o contrário. As implementações concretas são escolhidas apenas nas raízes de composição (`src/app/main/main.js` e `src/app/renderer/main.js`), o que permite testar os casos de uso com implementações falsas.
+
+### Features
+
+| Feature | Domínio | Casos de uso | Adaptadores |
+| --- | --- | --- | --- |
+| **source-image** | `SourceImage`, `ImageFormat`, `ExifOrientation`, `PrintQuality` | `LoadSourceImage`, `PickSourceImage` | `BrowserImageDecoder` (canvas), `ElectronImageFileDialog`, `IpcImageFilePicker`, `ImagePanel` (UI) |
+| **sheet-layout** | `Paper`, `CopySize`, `LayoutPlanner` | `planSheetLayout` | `LayoutControls`, `SheetPreview` (UI) |
+| **print-export** | `PrintJob`, `CopyPlacement`, `CutMarks`, `DocumentName` | `ExportPrintDocument`, `OpenExportedDocument` | `PdfLibDocumentRenderer`, `ElectronSaveDialog`, `NodeFileDocumentWriter`, `ElectronShellDocumentViewer`, IPC, `ExportPanel` (UI) |
 
 ### Como funciona
 
-1. **Layout** (`renderer/layout.js`): para cada orientação de folha, monta um bloco principal de cópias e preenche as sobras (à direita e abaixo) com cópias giradas. Entre os arranjos possíveis escolhe o que usa **menos folhas**, depois o que tem **menos cópias giradas** e depois o que tem **mais cópias por folha**. O conjunto é centralizado na folha.
-2. **PDF** (`pdf.js`): recebe o layout calculado (em mm) e desenha cada cópia com `pdf-lib`, aplicando recorte (*clip*) e rotação via matriz de transformação. As marcas de corte só são desenhadas onde a linha até a margem não atravessa outra cópia.
-3. **Segurança**: a interface roda com `contextIsolation`, `sandbox` e sem `nodeIntegration`; o acesso a arquivos passa apenas pelo `preload.js`.
+1. **Imagem** — JPEG (sem rotação EXIF) e PNG são mantidos byte a byte. Outros formatos, ou fotos com rotação EXIF, são convertidos para PNG (sem perda) já na orientação correta.
+2. **Layout** (`LayoutPlanner`) — para cada orientação de folha, monta um bloco principal de cópias e preenche as sobras (à direita e abaixo) com cópias giradas. Entre os arranjos possíveis escolhe o que usa **menos folhas**, depois o que tem **menos cópias giradas** e depois o que tem **mais cópias por folha**. O conjunto é centralizado na folha.
+3. **PDF** — `CopyPlacement` calcula, em mm, a matriz de transformação (incluindo a rotação), o recorte e a posição da imagem de cada cópia; `CutMarks` calcula os traços de corte, que só aparecem nas áreas livres e nunca sobre uma cópia. O adaptador `PdfLibDocumentRenderer` apenas converte isso em comandos PDF.
+4. **Segurança** — a interface roda com `contextIsolation`, `sandbox` e sem `nodeIntegration`; o acesso ao sistema passa só pelo `preload.cjs`, e a interface só consegue abrir PDFs gerados na própria sessão.
+
+### Tecnologias e módulos
+
+- ES Modules em todo o projeto (`"type": "module"`), inclusive no processo principal do Electron e na interface — sem bundler.
+- O preload é CommonJS (`preload.cjs`), exigência dos preloads em *sandbox*.
 
 ## Problemas comuns
 
