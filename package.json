@@ -1,0 +1,35 @@
+{
+  "name": "imprimefacil",
+  "productName": "Imprime Facil",
+  "version": "1.0.0",
+  "description": "Monta várias cópias de uma imagem por folha, no tamanho exato, em PDF para impressão.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "author": "Imprime Facil",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "local.imprimefacil",
+    "productName": "Imprime Facil",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "pdf.js", "renderer/**", "build/icon.png", "package.json"],
+    "win": {
+      "target": "portable",
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "ImprimeFacil.exe"
+    },
+    "electronLanguages": ["pt-BR", "en-US"]
+  }
+}
