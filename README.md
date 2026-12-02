@@ -4,6 +4,10 @@ Aplicativo desktop para Windows que monta **várias cópias de uma imagem por fo
 
 Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesivos e fotos pequenas.
 
+**[⬇️ Baixar para Windows](https://github.com/Valdeirsk8/Imprime-Facil/releases/latest)** — executável portátil, não precisa instalar.
+
+![Tela do Imprime Fácil: 10 cópias de um cartão 10×10 cm distribuídas em 3 folhas A4, com indicador de qualidade de 305 DPI](docs/screenshot.png)
+
 ## Funcionalidades
 
 - **Tamanho exato** — defina largura × altura em cm (com trava de proporção) ou use os atalhos (5×5, 10×10, 9×5, 10×15…).
@@ -92,6 +96,7 @@ Na primeira execução do build, o electron-builder baixa automaticamente as fer
 | `npm run test:e2e` | Teste ponta a ponta no Electron |
 | `npm run test:all` | Todos os testes |
 | `npm run dist` | Testa e gera o executável portátil em `dist/` |
+| `npm run screenshot` | Atualiza a captura de tela do README (`docs/screenshot.png`) |
 
 ## Arquitetura
 

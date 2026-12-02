@@ -10,7 +10,8 @@
     "test": "node --test \"src/**/*.test.js\"",
     "test:e2e": "electron scripts/e2e-smoke.js",
     "test:all": "npm test && npm run test:e2e",
-    "dist": "npm run test:all && electron-builder --win portable"
+    "dist": "npm run test:all && electron-builder --win portable",
+    "screenshot": "electron scripts/screenshot.js"
   },
   "author": "Imprime Facil",
   "license": "ISC",
@@ -24,7 +25,10 @@
   "build": {
     "appId": "local.imprimefacil",
     "productName": "Imprime Facil",
-    "directories": { "output": "dist", "buildResources": "build" },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
     "files": [
       "src/**/*",
       "!src/**/*.test.js",
@@ -39,6 +43,9 @@
     "portable": {
       "artifactName": "ImprimeFacil.exe"
     },
-    "electronLanguages": ["pt-BR", "en-US"]
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ]
   }
 }
