@@ -8,13 +8,15 @@ const baseName = (imageName) => String(imageName || 'imagem').replace(/\.[^.]+$/
 // caracteres proibidos em nomes de arquivo no Windows
 const sanitize = (name) => name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
 
-/** ex.: "cartao_10x10cm_12un.pdf" */
-export function suggestFileName(imageName, widthCm, heightCm, quantity) {
-  return sanitize(`${baseName(imageName)}_${formatCm(widthCm)}x${formatCm(heightCm)}cm_${quantity}un.pdf`);
+/** ex.: "cartao_10x10cm_12un.pdf"; redondo: "adesivo_redondo_5cm_12un.pdf" */
+export function suggestFileName(imageName, widthCm, heightCm, quantity, circle = false) {
+  const size = circle ? `redondo_${formatCm(widthCm)}cm` : `${formatCm(widthCm)}x${formatCm(heightCm)}cm`;
+  return sanitize(`${baseName(imageName)}_${size}_${quantity}un.pdf`);
 }
 
-/** ex.: "cartao – 10×10 cm – 12 cópias" */
-export function documentTitle(imageName, widthCm, heightCm, quantity) {
+/** ex.: "cartao – 10×10 cm – 12 cópias"; redondo: "adesivo – Ø 5 cm – 12 cópias" */
+export function documentTitle(imageName, widthCm, heightCm, quantity, circle = false) {
   const copies = quantity === 1 ? 'cópia' : 'cópias';
-  return `${baseName(imageName)} – ${formatCm(widthCm)}×${formatCm(heightCm)} cm – ${quantity} ${copies}`;
+  const size = circle ? `Ø ${formatCm(widthCm)} cm` : `${formatCm(widthCm)}×${formatCm(heightCm)} cm`;
+  return `${baseName(imageName)} – ${size} – ${quantity} ${copies}`;
 }

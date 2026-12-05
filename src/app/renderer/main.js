@@ -5,6 +5,8 @@ import { LoadSourceImage, PickSourceImage, MIME_TYPES } from '../../features/sou
 import { BrowserImageDecoder } from '../../features/source-image/adapters/driven/BrowserImageDecoder.js';
 import { IpcImageFilePicker } from '../../features/source-image/adapters/driven/IpcImageFilePicker.js';
 import { mountImagePanel } from '../../features/source-image/adapters/driving/ui/ImagePanel.js';
+import { mountFramingEditor } from '../../features/source-image/adapters/driving/ui/FramingEditor.js';
+import { mountShapeControls } from '../../features/sheet-layout/adapters/driving/ui/ShapeControls.js';
 import { mountLayoutControls } from '../../features/sheet-layout/adapters/driving/ui/LayoutControls.js';
 import { mountSheetPreview } from '../../features/sheet-layout/adapters/driving/ui/SheetPreview.js';
 import { IpcPrintExporter } from '../../features/print-export/adapters/driven/IpcPrintExporter.js';
@@ -12,15 +14,19 @@ import { mountExportPanel } from '../../features/print-export/adapters/driving/u
 import { createStore } from './state/createStore.js';
 import { SettingsRepository } from './state/settings.js';
 import { deriveView } from './state/viewModel.js';
+import { CENTERED } from '../../shared/domain/ImageFraming.js';
 
 const doc = document;
 const bridge = window.api;
 
 // ---- estado ----
 const settingsRepository = new SettingsRepository(window.localStorage);
-const store = createStore({ settings: settingsRepository.load(), image: null, imageUrl: null, error: '' });
+const store = createStore({
+  settings: settingsRepository.load(), image: null, imageUrl: null, framing: CENTERED, error: '',
+});
 
 const updateSettings = (change) => store.update((s) => ({ ...s, settings: change(s.settings), error: '' }));
+const updateFraming = (framing) => store.update({ framing });
 const showError = (message) => store.update({ error: message });
 
 function setImage(image) {
@@ -31,7 +37,8 @@ function setImage(image) {
       ? { ...state.settings, ...CopySize.withWidth(state.settings, state.settings.widthCm, aspect) }
       : state.settings;
     const imageUrl = URL.createObjectURL(new Blob([image.bytes], { type: MIME_TYPES[image.format] }));
-    return { ...state, settings, image, imageUrl, error: '' };
+    // o ajuste no círculo é da imagem anterior: a nova começa centralizada
+    return { ...state, settings, image, imageUrl, framing: CENTERED, error: '' };
   });
 }
 
@@ -48,6 +55,8 @@ const views = [
     onImage: setImage,
     onError: showError,
   }),
+  mountFramingEditor({ doc, onFraming: updateFraming }),
+  mountShapeControls({ doc, updateSettings }),
   mountLayoutControls({ doc, getState: store.getState, updateSettings }),
   mountSheetPreview({ doc }),
   mountExportPanel({ doc, exporter, updateSettings, onError: showError }),
@@ -61,8 +70,13 @@ function render(state) {
   views.forEach((v) => v.render(view));
 }
 
+let savedSettings = null;
 store.subscribe((state) => {
-  settingsRepository.save(state.settings);
+  // arrastar a imagem no círculo atualiza o estado a cada movimento; só grava quando as preferências mudam
+  if (state.settings !== savedSettings) {
+    savedSettings = state.settings;
+    settingsRepository.save(state.settings);
+  }
   render(state);
 });
 render(store.getState());

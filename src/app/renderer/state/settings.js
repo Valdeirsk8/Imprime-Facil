@@ -1,8 +1,12 @@
 // Preferências do usuário: valores padrão, saneamento e persistência.
 import { FitMode, isFitMode } from '../../../shared/domain/FitMode.js';
+import { CopyShape, isCopyShape, isCornerRadius } from '../../../shared/domain/CopyShape.js';
 import { DEFAULT_PAPER_ID, Orientation, PAPERS } from '../../../features/sheet-layout/index.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
+  shape: CopyShape.RECTANGLE,
+  roundedCorners: false,
+  cornerRadiusMm: 3,
   widthCm: 10,
   heightCm: 10,
   lockAspect: true,
@@ -17,6 +21,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 const RULES = {
+  shape: isCopyShape,
+  roundedCorners: isBool,
+  cornerRadiusMm: isCornerRadius,
   widthCm: (v) => isNum(v) && v >= 0.5 && v <= 100,
   heightCm: (v) => isNum(v) && v >= 0.5 && v <= 100,
   lockAspect: isBool,

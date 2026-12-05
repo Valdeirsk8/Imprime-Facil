@@ -8,14 +8,19 @@
 import { app, dialog } from 'electron';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 const workDir = mkdtempSync(join(tmpdir(), 'imprime-facil-e2e-'));
 const pdfPath = join(workDir, 'saida.pdf');
 app.setPath('userData', join(workDir, 'userData')); // preferências limpas
-dialog.showSaveDialog = async () => ({ canceled: false, filePath: pdfPath });
+let suggestedName = '';
+dialog.showSaveDialog = async (...args) => {
+  suggestedName = basename(args.at(-1)?.defaultPath ?? '');
+  return { canceled: false, filePath: pdfPath };
+};
 
 const failures = [];
 const check = (condition, message) => {
@@ -43,6 +48,11 @@ await import(appRoot
 
 async function run(win, consoleErrors) {
   const js = (code) => win.webContents.executeJavaScript(code);
+  // a roda injetada logo depois de um executeJavaScript às vezes é descartada pelo Chromium: espera um pouco antes
+  const wheel = async (event) => {
+    await new Promise((r) => setTimeout(r, 150));
+    win.webContents.sendInputEvent(event);
+  };
   await js(RENDERER_HELPERS);
 
   console.log('Imagem JPEG 1200×800 arrastada para a janela');
@@ -86,11 +96,163 @@ async function run(win, consoleErrors) {
   check(await js(`document.getElementById('error').hidden`), 'carrega sem erro');
   check(!(await js(`document.getElementById('save').disabled`)), 'permite gerar PDF');
 
+  console.log('Formato círculo (adesivo redondo a partir de uma imagem retangular)');
+  await js(`document.querySelector('#shape [aria-checked="true"]').focus()`);
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Right' });
+  win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Right' });
+  await js(`waitFor(() => document.querySelector('#shape [data-shape="circle"]').getAttribute('aria-checked') === 'true')`).catch(() => {});
+  check(await js(`(() => { const c = document.querySelector('#shape [data-shape="circle"]'); return c.getAttribute('aria-checked') === 'true' && document.activeElement === c && c.tabIndex === 0; })()`),
+    'seta para a direita no grupo de formatos escolhe Círculo e leva o foco');
+  check(await js(`document.getElementById('wLabel').textContent`) === 'Diâmetro', 'tamanho vira diâmetro');
+  check(await js(`document.getElementById('hField').hidden && document.getElementById('lock').hidden`), 'esconde altura e trava');
+  check(await js(`[...document.querySelectorAll('#presets .chip')].every((c) => c.hidden || c.dataset.w === c.dataset.h)`),
+    'só atalhos quadrados');
+  check(await js(`!document.getElementById('framingCard').hidden`), 'mostra o ajuste no círculo');
+  check(await js(`document.getElementById('cornerRow').hidden`), 'esconde a opção de cantos arredondados');
+  check(Number(await js(`document.getElementById('sPer').textContent`)) === 20, 'círculos de 5 cm em A4 → 20 por folha');
+  check(await js(`(() => { const c = document.querySelector('.cell'); return Math.abs(parseFloat(c.style.borderRadius) * 2 - parseFloat(c.style.width)) < 0.01; })()`),
+    'pré-visualização recortada em círculo');
+
+  const previewTop = () => js(`parseFloat(document.querySelector('.cell img').style.top)`);
+  const centeredTop = await previewTop();
+  const stage = await js(`(() => { const r = document.getElementById('frameStage').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  win.webContents.sendInputEvent({ type: 'mouseDown', x: stage.x, y: stage.y, button: 'left', clickCount: 1 });
+  for (let i = 1; i <= 5; i++) win.webContents.sendInputEvent({ type: 'mouseMove', x: stage.x, y: stage.y + i * 6, button: 'left' });
+  win.webContents.sendInputEvent({ type: 'mouseUp', x: stage.x, y: stage.y + 30, button: 'left', clickCount: 1 });
+  await js(`waitFor(() => parseFloat(document.querySelector('.cell img').style.top) !== ${centeredTop})`).catch(() => {});
+  check(await previewTop() > centeredTop, 'arrastar para baixo move a imagem dentro do círculo (pré-visualização acompanha)');
+
+  await js(`document.getElementById('zoom').focus(); setInput('zoom', '2')`);
+  check(await js(`document.getElementById('zoomValue').textContent`) === '200%', 'zoom de 200%');
+  // com o controle deslizante focado, a roda sobre o círculo muda o zoom e o controle acompanha
+  // focar o controle pode rolar o painel: mede a posição do círculo de novo
+  const ring = await js(`(() => { const r = document.getElementById('frameStage').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  await wheel({ type: 'mouseWheel', x: ring.x, y: ring.y, deltaX: 0, deltaY: 120, wheelTicksY: 1, canScroll: true });
+  await js(`waitFor(() => document.getElementById('zoomValue').textContent !== '200%')`).catch(() => {});
+  const wheelZoom = await js(`document.getElementById('zoomValue').textContent`);
+  check(wheelZoom !== '200%' && await js(`document.activeElement.id === 'zoom' && Math.round(Number(document.getElementById('zoom').value) * 100) + '%' === document.getElementById('zoomValue').textContent`),
+    `controle de zoom acompanha a roda mesmo focado (${wheelZoom})`);
+  const zoomBeforeTilt = wheelZoom;
+  await wheel({ type: 'mouseWheel', x: ring.x, y: ring.y, deltaX: 120, deltaY: 0, wheelTicksX: 1, canScroll: true });
+  await new Promise((r) => setTimeout(r, 200));
+  check(await js(`document.getElementById('zoomValue').textContent`) === zoomBeforeTilt, 'rolagem só horizontal não muda o zoom do círculo');
+  await js(`setInput('zoom', '2')`);
+  check(Number(await js(`parseFloat(document.getElementById('dpiBadge').textContent.split('·')[1])`)) < 300,
+    'DPI considera o zoom');
+
+  await js(`document.getElementById('save').click()`);
+  await js(`waitFor(() => !document.getElementById('toast').hidden)`);
+  const circleOps = await pageOperators(readFileSync(pdfPath));
+  check(count(circleOps, CLIP) === 10 && count(circleOps, CURVE) === 40, 'PDF: 10 cópias recortadas em círculo (4 curvas cada)');
+  check(suggestedName === 'arte_redondo_5cm_10un.pdf', `nome sugerido indica o diâmetro (${suggestedName})`);
+  await js(`document.getElementById('tClose').click()`);
+
+  console.log('Retângulo com cantos arredondados');
+  await js(`document.querySelector('#shape [data-shape="rectangle"]').click()`);
+  check(await js(`document.getElementById('framingCard').hidden`), 'esconde o ajuste no círculo');
+  check(await js(`document.getElementById('radiusField').hidden`), 'raio só aparece com cantos arredondados');
+  await js(`(() => { const c = document.getElementById('rounded'); c.checked = true; c.dispatchEvent(new Event('change')); })()`);
+  await js(`setInput('radius', '4')`);
+  check(await js(`!document.getElementById('radiusField').hidden`), 'mostra o campo do raio');
+  check(await js(`document.querySelector('.cell').style.borderRadius !== ''`), 'pré-visualização com cantos arredondados');
+  await js(`document.getElementById('save').click()`);
+  await js(`waitFor(() => !document.getElementById('toast').hidden)`);
+  const roundedOps = await pageOperators(readFileSync(pdfPath));
+  const copies = count(roundedOps, CLIP);
+  check(copies > 0 && count(roundedOps, CURVE) === copies * 4, 'PDF: cantos arredondados (4 curvas por cópia)');
+  await js(`document.getElementById('tClose').click()`);
+
+  console.log('Zoom da pré-visualização');
+  const sheetWidth = () => js(`document.querySelector('.sheet').getBoundingClientRect().width`);
+  const zoomLabel = () => js(`document.getElementById('pzFit').textContent`);
+  const perSheetBefore = await js(`document.getElementById('sPer').textContent`);
+  const fitWidth = await sheetWidth();
+  check(await zoomLabel() === '100%', 'começa ajustado à tela (100%)');
+  await js(`document.getElementById('pzIn').click()`);
+  check(await zoomLabel() === '125%' && Math.abs((await sheetWidth()) / fitWidth - 1.25) < 0.01, 'botão + amplia a folha para 125%');
+
+  // Ctrl + roda do mouse sobre um ponto da folha ampliada (maior que a tela, com rolagem nos dois eixos):
+  // o ponto da folha continua sob o cursor
+  await js(`document.getElementById('pzIn').click(); document.getElementById('pzIn').click()`); // 150% → 200%
+  check(await zoomLabel() === '200%', 'botão + avança pelas paradas (200%)');
+  const target = await js(`(() => {
+    const s = document.querySelector('.stage').getBoundingClientRect();
+    return { x: Math.round(s.left + s.width * 0.6), y: Math.round(s.top + s.height * 0.6) };
+  })()`);
+  const fractionAt = (p) => js(`(() => { const r = document.querySelector('.sheet').getBoundingClientRect(); return [(${p.x} - r.left) / r.width, (${p.y} - r.top) / r.height]; })()`);
+  const before = await fractionAt(target);
+  await wheel({ type: 'mouseWheel', x: target.x, y: target.y, deltaX: 0, deltaY: 120, wheelTicksY: 1, canScroll: true, modifiers: ['control'] });
+  await js(`waitFor(() => document.getElementById('pzFit').textContent !== '200%')`).catch(() => {});
+  const wheelLabel = await zoomLabel();
+  check(wheelLabel !== '200%', `Ctrl + roda muda o zoom (${wheelLabel})`);
+  const after = await fractionAt(target);
+  check(Math.abs(after[0] - before[0]) < 0.01 && Math.abs(after[1] - before[1]) < 0.01,
+    `zoom mantém o ponto da folha sob o cursor (${before.map((v) => v.toFixed(3))} → ${after.map((v) => v.toFixed(3))})`);
+
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '0', modifiers: ['control'] });
+  win.webContents.sendInputEvent({ type: 'keyUp', keyCode: '0', modifiers: ['control'] });
+  await js(`waitFor(() => document.getElementById('pzFit').textContent === '100%')`).catch(() => {});
+  const resetLabel = await zoomLabel();
+  const resetWidth = await sheetWidth();
+  check(resetLabel === '100%' && Math.abs(resetWidth - fitWidth) < 1,
+    `Ctrl+0 volta a ajustar à tela (${resetLabel}, ${Math.round(resetWidth)} px; antes ${Math.round(fitWidth)} px)`);
+
+  for (let i = 0; i < 4; i++) await js(`document.getElementById('pzOut').click()`);
+  check(await zoomLabel() === '50%' && await js(`document.getElementById('pzOut').disabled`), 'zoom mínimo de 50% desabilita o botão −');
+  for (let i = 0; i < 9; i++) await js(`document.getElementById('pzIn').click()`);
+  check(await zoomLabel() === '400%' && await js(`document.getElementById('pzIn').disabled`), 'zoom máximo de 400% desabilita o botão +');
+  check(await js(`document.getElementById('sPer').textContent`) === perSheetBefore, 'zoom não altera a distribuição');
+
+  // Ctrl + rolagem só horizontal não é zoom
+  const scrollerCenter = await js(`(() => {
+    const s = document.getElementById('sheetsScroll');
+    s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2;
+    s.scrollTop = (s.scrollHeight - s.clientHeight) / 2;
+    const r = s.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  })()`);
+  await wheel({ type: 'mouseWheel', x: scrollerCenter.x, y: scrollerCenter.y, deltaX: 120, deltaY: 0, wheelTicksX: 1, canScroll: true, modifiers: ['control'] });
+  await new Promise((r) => setTimeout(r, 200));
+  check(await zoomLabel() === '400%', 'Ctrl + rolagem só horizontal não muda o zoom da pré-visualização');
+
+  // com zoom, arrastar sobre as cópias rola a área (sem iniciar o arrasto nativo da imagem)
+  await js(`(() => { const s = document.getElementById('sheetsScroll'); s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2; s.scrollTop = (s.scrollHeight - s.clientHeight) / 2; })()`);
+  const scrollPos = () => js(`(() => { const s = document.getElementById('sheetsScroll'); return [s.scrollLeft, s.scrollTop]; })()`);
+  const startScroll = await scrollPos();
+  const onCopy = await js(`(() => { const e = document.elementFromPoint(${scrollerCenter.x}, ${scrollerCenter.y}); return Boolean(e && e.closest('.cell, .sheet')); })()`);
+  win.webContents.sendInputEvent({ type: 'mouseDown', x: scrollerCenter.x, y: scrollerCenter.y, button: 'left', clickCount: 1 });
+  for (let i = 1; i <= 12; i++) {
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: scrollerCenter.x - i * 10, y: scrollerCenter.y - i * 10, button: 'left' });
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  win.webContents.sendInputEvent({ type: 'mouseUp', x: scrollerCenter.x - 120, y: scrollerCenter.y - 120, button: 'left', clickCount: 1 });
+  await new Promise((r) => setTimeout(r, 200));
+  const endScroll = await scrollPos();
+  const moved = [endScroll[0] - startScroll[0], endScroll[1] - startScroll[1]];
+  check(onCopy && moved[0] >= 110 && moved[1] >= 110, `arrastar a folha com zoom rola a área inteira (${moved.map(Math.round)} px de 120)`);
+  check(await js(`document.getElementById('dropOverlay').hidden && document.getElementById('error').hidden`),
+    'arrastar a folha não abre o "Solte a imagem aqui" nem gera erro');
+  await js(`document.getElementById('pzFit').click()`);
+
   if (process.env.SMOKE_SCREENSHOT) {
     writeFileSync(process.env.SMOKE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
   }
   check(consoleErrors.length === 0, `sem erros no console${consoleErrors.length ? `: ${consoleErrors.join(' | ')}` : ''}`);
 }
+
+// operadores de desenho da primeira página (content stream descompactado)
+async function pageOperators(bytes) {
+  const pdf = await PDFDocument.load(bytes);
+  const contents = pdf.getPage(0).node.Contents();
+  const streams = contents instanceof PDFRawStream ? [contents] : contents.asArray().map((ref) => pdf.context.lookup(ref));
+  return streams.map((s) => {
+    const raw = Buffer.from(s.contents);
+    return (s.dict.get(PDFName.of('Filter')) === PDFName.of('FlateDecode') ? inflateSync(raw) : raw).toString('latin1');
+  }).join('\n');
+}
+const count = (text, re) => (text.match(re) || []).length;
+const CURVE = /\sc\n/g; // curva de Bézier
+const CLIP = /\sW\n/g; // recorte pelo contorno
 
 let finished = false;
 function finish() {

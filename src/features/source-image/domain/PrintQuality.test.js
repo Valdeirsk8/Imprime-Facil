@@ -24,3 +24,9 @@ test('COVER usa o eixo mais ampliado; CONTAIN o eixo limitante', () => {
   assert.ok(Math.abs(effectiveDpi(wide, box, FitMode.COVER) - 254) < 1e-9);
   assert.ok(Math.abs(effectiveDpi(wide, box, FitMode.CONTAIN) - 508) < 1e-9);
 });
+
+test('o zoom do enquadramento reduz o DPI na mesma proporção (só em COVER)', () => {
+  const box = { widthMm: 100, heightMm: 100 };
+  assert.equal(assessPrintQuality(square, box, FitMode.COVER, 2).dpi, 163);
+  assert.equal(assessPrintQuality(square, box, FitMode.CONTAIN, 2).dpi, 325);
+});

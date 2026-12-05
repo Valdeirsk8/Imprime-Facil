@@ -4,6 +4,7 @@ import {
   COPY_SIZE_PRESETS, aspectOf, clampCm, matchesAspect, swapped, withHeight, withWidth,
 } from '../../../domain/CopySize.js';
 import { PAPERS } from '../../../domain/Paper.js';
+import { CopyShape } from '../../../../../shared/domain/CopyShape.js';
 
 const MAX_QUANTITY = 9999;
 
@@ -59,6 +60,11 @@ export function mountLayoutControls({ doc, getState, updateSettings }) {
     const chip = e.target.closest('.chip');
     if (!chip) return;
     const size = { widthCm: clampCm(+chip.dataset.w), heightCm: clampCm(+chip.dataset.h) };
+    if (getState().settings.shape === CopyShape.CIRCLE) {
+      // no círculo o atalho define só o diâmetro (a altura do retângulo acompanha a trava, como ao digitar)
+      updateSettings((s) => ({ ...s, ...withWidth(s, size.widthCm, lockedAspect(s)) }));
+      return;
+    }
     const aspect = imageAspect();
     // trava a proporção só quando o atalho tem a mesma proporção da imagem
     updateSettings((s) => ({ ...s, ...size, lockAspect: aspect ? matchesAspect(size, aspect) : s.lockAspect }));
@@ -105,8 +111,19 @@ export function mountLayoutControls({ doc, getState, updateSettings }) {
     $('lock').setAttribute('aria-pressed', String(settings.lockAspect));
     $('fitField').hidden = !view.showFitChoice;
 
+    // círculo: um único campo (diâmetro) e só os atalhos quadrados
+    const circle = settings.shape === CopyShape.CIRCLE;
+    $('wLabel').textContent = circle ? 'Diâmetro' : 'Largura';
+    $('hField').hidden = circle;
+    $('lock').hidden = circle;
+    $('swap').hidden = circle;
+
     doc.querySelectorAll('#presets .chip').forEach((chip) => {
-      chip.classList.toggle('on', +chip.dataset.w === round2(settings.widthCm) && +chip.dataset.h === round2(settings.heightCm));
+      const w = +chip.dataset.w;
+      const h = +chip.dataset.h;
+      chip.hidden = circle && w !== h;
+      chip.textContent = circle ? `Ø ${w}` : `${w}×${h}`;
+      chip.classList.toggle('on', w === round2(settings.widthCm) && (circle || h === round2(settings.heightCm)));
     });
 
     const free = view.image && layout ? layout.freeSlots : 0;

@@ -36,3 +36,17 @@ test('o topo da imagem girada aponta para a esquerda (90° anti-horário)', () =
   const [bottomX] = apply(p.transform, 25, 0);
   assert.ok(topX < bottomX);
 });
+
+test('sem opções o contorno é o retângulo da caixa', () => {
+  const p = placeCopy({ x: 0, y: 0, width: 90, height: 50, rotated: false }, PAGE_H, { widthPx: 900, heightPx: 500 }, FitMode.COVER);
+  assert.deepEqual(p.outline.map((c) => c.op), ['M', 'L', 'L', 'L', 'Z']);
+});
+
+test('cópia redonda: contorno em curvas e imagem enquadrada', () => {
+  const p = placeCopy(
+    { x: 0, y: 0, width: 50, height: 50, rotated: false }, PAGE_H, { widthPx: 1000, heightPx: 500 }, FitMode.COVER,
+    { shape: 'circle', framing: { zoom: 1, offsetX: -1, offsetY: 0 } },
+  );
+  assert.equal(p.outline.filter((c) => c.op === 'C').length, 4);
+  assert.deepEqual(p.image, { x: 0, y: 0, width: 100, height: 50 }); // borda esquerda da imagem
+});

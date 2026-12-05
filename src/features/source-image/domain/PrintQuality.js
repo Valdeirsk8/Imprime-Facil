@@ -19,17 +19,19 @@ const THRESHOLDS = [
 /**
  * DPI efetivo da imagem impressa numa cópia de widthMm × heightMm.
  * COVER/STRETCH: vale o eixo mais ampliado. CONTAIN: a imagem inteira cabe pelo eixo limitante.
+ * O zoom do enquadramento (só em COVER) amplia ainda mais a imagem e reduz o DPI na mesma proporção.
  */
-export function effectiveDpi(image, copy, fitMode) {
+export function effectiveDpi(image, copy, fitMode, zoom = 1) {
   const mmPerPxX = copy.widthMm / image.widthPx;
   const mmPerPxY = copy.heightMm / image.heightPx;
   const mmPerPx = fitMode === FitMode.CONTAIN ? Math.min(mmPerPxX, mmPerPxY) : Math.max(mmPerPxX, mmPerPxY);
-  return MM_PER_INCH / mmPerPx;
+  const magnification = fitMode === FitMode.COVER ? zoom : 1;
+  return MM_PER_INCH / (mmPerPx * magnification);
 }
 
 /** @returns {{dpi:number, level:string, label:string}} */
-export function assessPrintQuality(image, copy, fitMode) {
-  const dpi = Math.round(effectiveDpi(image, copy, fitMode));
+export function assessPrintQuality(image, copy, fitMode, zoom = 1) {
+  const dpi = Math.round(effectiveDpi(image, copy, fitMode, zoom));
   const { level, label } = THRESHOLDS.find((t) => dpi >= t.minDpi);
   return Object.freeze({ dpi, level, label });
 }

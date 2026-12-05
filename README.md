@@ -11,6 +11,7 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 ## Funcionalidades
 
 - **Tamanho exato** — defina largura × altura em cm (com trava de proporção) ou use os atalhos (5×5, 10×10, 9×5, 10×15…).
+- **Formato da cópia** — retângulo (com ou sem **cantos arredondados**, raio em mm) ou **círculo**, ideal para adesivos redondos. No círculo, qualquer imagem (mesmo retangular) é recortada e você **arrasta para centralizar** e usa o **zoom** para ajustar o que aparece; o indicador de qualidade já considera o zoom.
 - **Quantidade livre** — informe quantas cópias quer; o app distribui nas folhas necessárias e oferece *“Completar a última folha”* quando sobra espaço.
 - **Aproveitamento máximo do papel** — testa folha em retrato e paisagem e, se permitido, gira parte das cópias para caber mais (ex.: 12 cartões 9×5 cm em uma A4).
 - **Qualidade de impressão preservada** — JPEG e PNG são embutidos no PDF com os bytes originais, **sem recompressão**. A imagem é armazenada uma única vez no PDF, então o arquivo fica pequeno mesmo com muitas cópias.
@@ -18,17 +19,18 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 - **Encaixe configurável** — quando a proporção difere da imagem: *preencher (corta)*, *encaixar inteira* ou *esticar*.
 - **Papéis** — A4, A3, A5, Carta, Ofício, Foto 10×15 e 13×18, com margem e espaçamento ajustáveis.
 - **Marcas de corte** nas margens da folha.
-- **Pré-visualização** de todas as folhas em tempo real.
+- **Pré-visualização** de todas as folhas em tempo real, com **zoom** (botões, Ctrl + roda do mouse ou Ctrl +/−/0) para conferir os detalhes; com zoom, arraste a folha para navegar.
 - **Arrastar e soltar** imagens (JPG, PNG, WEBP, BMP, GIF, AVIF). JPEGs com rotação EXIF são corrigidos automaticamente.
 - Lembra as últimas configurações usadas.
 
 ## Como usar
 
 1. Abra a imagem (botão **Escolher imagem…** ou arraste para a janela).
-2. Defina o **tamanho** de cada cópia e a **quantidade**.
-3. Ajuste papel, margem e espaçamento, se necessário.
-4. Clique em **Gerar PDF** e salve.
-5. Ao imprimir, escolha **“Tamanho real” / “100%”** — nunca “Ajustar à página”, senão as medidas mudam.
+2. Escolha o **formato** (retângulo ou círculo) e, no círculo, ajuste a posição da imagem arrastando-a.
+3. Defina o **tamanho** de cada cópia (no círculo, o diâmetro) e a **quantidade**.
+4. Ajuste papel, margem e espaçamento, se necessário.
+5. Clique em **Gerar PDF** e salve.
+6. Ao imprimir, escolha **“Tamanho real” / “100%”** — nunca “Ajustar à página”, senão as medidas mudam.
 
 > A margem padrão é de 5 mm. Se a sua impressora cortar a borda, aumente a margem.
 

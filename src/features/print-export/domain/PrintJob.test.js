@@ -20,10 +20,31 @@ test('rejeita trabalhos inválidos', () => {
     (j) => { j.fitMode = 'zoom'; },
     (j) => { j.layout.sheets[0][0].x = 200; }, // sai da folha
     (j) => { j.layout.sheets[0][0].width = -1; },
+    (j) => { j.shape = 'star'; },
+    (j) => { j.cornerRadiusMm = -2; },
+    (j) => { j.framing = { zoom: 0, offsetX: 0, offsetY: 0 }; },
+    (j) => { j.shape = 'circle'; }, // slot 100×50 não é quadrado
   ];
   for (const breakIt of broken) {
     const input = validJobInput();
     breakIt(input);
     assert.throws(() => createPrintJob(input), DomainError);
   }
+});
+
+test('sem formato informado, a cópia é um retângulo centralizado', () => {
+  const job = createPrintJob(validJobInput());
+  assert.equal(job.shape, 'rectangle');
+  assert.equal(job.cornerRadiusMm, 0);
+  assert.deepEqual(job.framing, { zoom: 1, offsetX: 0, offsetY: 0 });
+});
+
+test('aceita cópias redondas em slots quadrados e ignora o raio de canto', () => {
+  const input = { ...validJobInput(), shape: 'circle', cornerRadiusMm: 4, framing: { zoom: 2, offsetX: 0.5, offsetY: -1 } };
+  input.layout.sheets = [[{ x: 5, y: 5, width: 50, height: 50, rotated: false }]];
+  const job = createPrintJob(input);
+  assert.equal(job.shape, 'circle');
+  assert.equal(job.cornerRadiusMm, 0);
+  assert.ok(Object.isFrozen(job.framing));
+  assert.equal(job.framing.zoom, 2);
 });

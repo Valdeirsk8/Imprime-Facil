@@ -15,3 +15,8 @@ test('título no singular e plural', () => {
   assert.equal(documentTitle('a.png', 5, 5, 1), 'a – 5×5 cm – 1 cópia');
   assert.equal(documentTitle('a.png', 5, 5, 3), 'a – 5×5 cm – 3 cópias');
 });
+
+test('cópias redondas usam o diâmetro no nome e no título', () => {
+  assert.equal(suggestFileName('adesivo.png', 5, 5, 12, true), 'adesivo_redondo_5cm_12un.pdf');
+  assert.equal(documentTitle('adesivo.png', 4.5, 4.5, 12, true), 'adesivo – Ø 4,5 cm – 12 cópias');
+});

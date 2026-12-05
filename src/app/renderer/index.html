@@ -36,16 +36,55 @@
     </section>
 
     <section class="card">
+      <h2>Formato</h2>
+      <div id="shape" class="segmented" role="radiogroup" aria-label="Formato de cada cópia">
+        <button data-shape="rectangle" role="radio" aria-checked="true">
+          <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg>
+          Retângulo
+        </button>
+        <button data-shape="circle" role="radio" aria-checked="false">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>
+          Círculo
+        </button>
+      </div>
+      <div id="cornerRow" class="corner-row">
+        <label class="check"><input id="rounded" type="checkbox"> <span>Cantos arredondados</span></label>
+        <div id="radiusField" class="input-unit corner-input">
+          <input id="radius" type="number" min="0" max="50" step="0.5" aria-label="Raio dos cantos"><em>mm</em>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="framingCard" hidden>
+      <h2>Posição no círculo</h2>
+      <div class="framing">
+        <div id="frameStage" class="frame-stage" tabindex="0" role="application"
+             aria-label="Posição da imagem no círculo: arraste ou use as setas; + e − para aproximar">
+          <img id="frameImg" alt="" draggable="false">
+          <div class="frame-ring" aria-hidden="true"></div>
+        </div>
+        <div class="frame-controls">
+          <label class="field">
+            <span>Zoom <b id="zoomValue">100%</b></span>
+            <input id="zoom" type="range" min="1" max="4" step="0.01">
+          </label>
+          <button id="recenter" class="link-btn">Centralizar</button>
+          <small>Arraste a imagem para escolher o que aparece dentro do círculo.</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Tamanho de cada cópia</h2>
       <div class="size-row">
         <label class="field">
-          <span>Largura</span>
+          <span id="wLabel">Largura</span>
           <div class="input-unit"><input id="w" type="number" min="0.5" step="0.1"><em>cm</em></div>
         </label>
         <button id="lock" class="icon-btn" title="Manter proporção da imagem" aria-pressed="true">
           <svg viewBox="0 0 24 24"><path class="lk-closed" d="M7 11V8a5 5 0 0 1 10 0v3"/><path class="lk-open" d="M7 11V8a5 5 0 0 1 9.6-2"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg>
         </button>
-        <label class="field">
+        <label class="field" id="hField">
           <span>Altura</span>
           <div class="input-unit"><input id="h" type="number" min="0.5" step="0.1"><em>cm</em></div>
         </label>
@@ -120,6 +159,15 @@
       <div class="stat"><b id="sPages">–</b><span id="sPagesLbl">folhas</span></div>
       <div class="stat"><b id="sUse">–</b><span>do papel usado</span></div>
       <div class="hint" id="sHint"></div>
+      <div class="zoom-ctl" role="group" aria-label="Zoom da pré-visualização">
+        <button id="pzOut" class="zoom-btn" title="Diminuir zoom (Ctrl −)" aria-label="Diminuir zoom">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4M8 11h6"/></svg>
+        </button>
+        <button id="pzFit" class="zoom-value" title="Ajustar à tela (Ctrl 0)">100%</button>
+        <button id="pzIn" class="zoom-btn" title="Aumentar zoom (Ctrl +)" aria-label="Aumentar zoom">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4M8 11h6M11 8v6"/></svg>
+        </button>
+      </div>
     </div>
 
     <div id="empty" class="empty">
@@ -131,7 +179,9 @@
     </div>
 
     <div id="error" class="error" hidden></div>
-    <div id="pages" class="pages"></div>
+    <div id="sheetsScroll" class="sheets-scroll">
+      <div id="pages" class="pages"></div>
+    </div>
   </main>
 
   <div id="dropOverlay" class="drop-overlay" hidden><div>Solte a imagem aqui</div></div>

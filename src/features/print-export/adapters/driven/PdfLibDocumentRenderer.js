@@ -4,7 +4,7 @@
 import {
   PDFDocument, rgb,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix,
-  rectangle, clip, endPath,
+  moveTo, lineTo, appendBezierCurve, closePath, clip, endPath,
 } from 'pdf-lib';
 import { mmToPt } from '../../../../shared/domain/units.js';
 import { placeCopy } from '../../domain/CopyPlacement.js';
@@ -26,10 +26,11 @@ export class PdfLibDocumentRenderer {
       ? await doc.embedJpg(job.image.bytes)
       : await doc.embedPng(job.image.bytes);
     const imagePx = { widthPx: job.image.widthPx, heightPx: job.image.heightPx };
+    const options = { shape: job.shape, cornerRadiusMm: job.cornerRadiusMm, framing: job.framing };
 
     for (const slots of job.sheets) {
       const page = doc.addPage([mmToPt(job.page.widthMm), mmToPt(job.page.heightMm)]);
-      for (const slot of slots) drawCopy(page, image, placeCopy(slot, job.page.heightMm, imagePx, job.fitMode));
+      for (const slot of slots) drawCopy(page, image, placeCopy(slot, job.page.heightMm, imagePx, job.fitMode, options));
       if (job.cutMarks) drawCutMarks(page, computeCutMarks(slots, job.page), job.page.heightMm);
     }
     return doc.save();
@@ -41,7 +42,7 @@ function drawCopy(page, image, placement) {
   page.pushOperators(
     pushGraphicsState(),
     concatTransformationMatrix(a, b, c, d, mmToPt(e), mmToPt(f)),
-    rectangle(0, 0, mmToPt(placement.clip.width), mmToPt(placement.clip.height)),
+    ...outlineOperators(placement.outline),
     clip(),
     endPath(),
   );
@@ -52,6 +53,21 @@ function drawCopy(page, image, placement) {
     height: mmToPt(placement.image.height),
   });
   page.pushOperators(popGraphicsState());
+}
+
+// contorno em mm (origem inferior esquerda da cópia) → operadores de caminho do PDF
+function outlineOperators(outline) {
+  return outline.map((cmd) => {
+    switch (cmd.op) {
+      case 'M': return moveTo(mmToPt(cmd.x), mmToPt(cmd.y));
+      case 'L': return lineTo(mmToPt(cmd.x), mmToPt(cmd.y));
+      case 'C': return appendBezierCurve(
+        mmToPt(cmd.x1), mmToPt(cmd.y1), mmToPt(cmd.x2), mmToPt(cmd.y2), mmToPt(cmd.x), mmToPt(cmd.y),
+      );
+      case 'Z': return closePath();
+      default: throw new Error(`Comando de contorno desconhecido: ${cmd.op}`);
+    }
+  });
 }
 
 // marcas vêm com origem no topo-esquerdo; o PDF usa o canto inferior esquerdo

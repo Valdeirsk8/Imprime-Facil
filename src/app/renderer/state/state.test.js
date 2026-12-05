@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from './createStore.js';
 import { DEFAULT_SETTINGS, SettingsRepository, sanitizeSettings } from './settings.js';
-import { DOES_NOT_FIT_MESSAGE, deriveView } from './viewModel.js';
+import { DOES_NOT_FIT_MESSAGE, copyOf, deriveView } from './viewModel.js';
 
 const image = { name: 'a.jpg', path: '', bytes: new Uint8Array([1]), format: 'jpeg', widthPx: 1280, heightPx: 1280 };
 const state = (settings = {}, extra = {}) => ({
@@ -66,4 +66,35 @@ test('view: seletor de encaixe aparece só sem trava e com proporção diferente
   assert.equal(deriveView(state({ lockAspect: false, widthCm: 10, heightCm: 10 })).showFitChoice, false);
   assert.equal(deriveView(state({ lockAspect: false, fitMode: 'stretch' })).fitMode, 'stretch');
   assert.equal(deriveView(state({ lockAspect: true, fitMode: 'stretch' })).fitMode, 'cover');
+});
+
+test('settings: formato e cantos arredondados são lembrados e validados', () => {
+  const s = sanitizeSettings({ shape: 'circle', roundedCorners: true, cornerRadiusMm: 4 });
+  assert.deepEqual([s.shape, s.roundedCorners, s.cornerRadiusMm], ['circle', true, 4]);
+  const bad = sanitizeSettings({ shape: 'star', roundedCorners: 'sim', cornerRadiusMm: -1 });
+  assert.deepEqual([bad.shape, bad.roundedCorners, bad.cornerRadiusMm], ['rectangle', false, DEFAULT_SETTINGS.cornerRadiusMm]);
+});
+
+test('cópia: círculo usa a largura como diâmetro; raio só com cantos arredondados', () => {
+  assert.deepEqual(copyOf({ ...DEFAULT_SETTINGS, shape: 'circle', widthCm: 5, heightCm: 8, roundedCorners: true }),
+    { shape: 'circle', widthCm: 5, heightCm: 5, cornerRadiusMm: 0 });
+  assert.equal(copyOf({ ...DEFAULT_SETTINGS, roundedCorners: false }).cornerRadiusMm, 0);
+  assert.equal(copyOf({ ...DEFAULT_SETTINGS, roundedCorners: true, cornerRadiusMm: 4 }).cornerRadiusMm, 4);
+});
+
+test('view: círculo planeja pelo diâmetro, sempre preenche e mostra o ajuste', () => {
+  const view = deriveView(state({ shape: 'circle', widthCm: 5, heightCm: 15, lockAspect: false, fitMode: 'contain' }));
+  assert.equal(view.layout.copiesPerSheet, 4 * 5); // A4 com margem 5 mm: 4 × 5 círculos de 5 cm
+  assert.equal(view.fitMode, 'cover');
+  assert.equal(view.showFitChoice, false);
+  assert.equal(view.showFraming, true);
+  assert.equal(deriveView(state()).showFraming, false);
+});
+
+test('view: o ajuste vale só no círculo e o zoom entra no DPI', () => {
+  const framing = { zoom: 2, offsetX: 0.5, offsetY: 0 };
+  const circle = deriveView(state({ shape: 'circle' }, { framing }));
+  assert.deepEqual(circle.framing, framing);
+  assert.equal(circle.quality.dpi, 163); // 325 DPI ÷ 2
+  assert.deepEqual(deriveView(state({}, { framing })).framing, { zoom: 1, offsetX: 0, offsetY: 0 });
 });
