@@ -10,12 +10,14 @@
     "test": "node --test \"src/**/*.test.js\"",
     "test:e2e": "electron scripts/e2e-smoke.js",
     "test:all": "npm test && npm run test:e2e",
-    "dist": "npm run test:all && electron-builder --win portable",
-    "screenshot": "electron scripts/screenshot.js"
+    "dist": "npm run test:all && electron-builder --win nsis --x64 --publish never",
+    "screenshot": "electron scripts/screenshot.js",
+    "release": "node scripts/release.mjs"
   },
   "author": "Imprime Facil",
   "license": "ISC",
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
@@ -26,7 +28,7 @@
     "appId": "local.imprimefacil",
     "productName": "Imprime Facil",
     "directories": {
-      "output": "dist",
+      "output": "release/${version}",
       "buildResources": "build"
     },
     "files": [
@@ -37,12 +39,38 @@
       "package.json"
     ],
     "win": {
-      "target": "portable",
-      "icon": "build/icon.ico"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "imprime-facil-${version}-setup.${ext}"
     },
-    "portable": {
-      "artifactName": "ImprimeFacil.exe"
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Imprime Fácil",
+      "uninstallDisplayName": "Imprime Fácil",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "deleteAppDataOnUninstall": false
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Valdeirsk8",
+        "repo": "Imprime-Facil",
+        "releaseType": "release"
+      }
+    ],
     "electronLanguages": [
       "pt-BR",
       "en-US"

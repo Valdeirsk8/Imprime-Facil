@@ -29,6 +29,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .brand { display: flex; align-items: center; gap: 12px; padding: 2px 4px 6px; }
 .brand h1 { font-size: 19px; margin: 0; letter-spacing: -.2px; }
 .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.app-version { margin-left: 4px; font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .logo {
   width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center;
   background: linear-gradient(145deg, var(--accent-2), var(--accent)); color: #fff;
@@ -221,7 +222,12 @@ select { padding: 0 6px; font-size: 13.5px; }
 }
 .drop-overlay div { background: #fff; padding: 18px 30px; border-radius: 14px; font-size: 18px; font-weight: 600; color: var(--accent); box-shadow: 0 10px 30px rgba(0,0,0,.15); }
 
-.toasts { position: fixed; right: 24px; bottom: 24px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.toasts {
+  /* só sobre a pré-visualização: nunca invade o painel da esquerda (360px) */
+  position: fixed; left: calc(360px + 24px); right: 24px; bottom: 24px; z-index: 20;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none;
+}
+.toasts > * { pointer-events: auto; max-width: 100%; }
 .toast {
   display: flex; align-items: center; gap: 12px;
   background: #2a2019; color: #fff; padding: 14px 14px 14px 18px; border-radius: 14px;
@@ -235,6 +241,10 @@ select { padding: 0 6px; font-size: 13.5px; }
 .ghost.small { height: 36px; padding: 0 12px; border: 1px solid #5a4a3d; background: none; color: #fff; border-radius: 9px; cursor: pointer; white-space: nowrap; font-size: 13.5px; }
 .ghost.small:hover { background: #3a2d23; }
 .x { border: 0; background: none; color: #bba; font-size: 22px; cursor: pointer; padding: 0 4px; }
+.toast .toast-icon { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--accent-2); color: #fff; display: grid; place-items: center; }
+.toast .toast-icon svg { width: 17px; height: 17px; stroke-width: 2.2; }
+.update-toast span.notice { color: #f3c98b; }
+.update-toast button:disabled { opacity: .6; cursor: default; }
 .toast-ok { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; font-weight: 700; }
 
 /* ---------- diálogo de impressão ---------- */

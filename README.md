@@ -4,7 +4,7 @@ Aplicativo desktop para Windows que monta **várias cópias de uma imagem por fo
 
 Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesivos e fotos pequenas.
 
-**[⬇️ Baixar para Windows](https://github.com/Valdeirsk8/Imprime-Facil/releases/latest)** — executável portátil, não precisa instalar.
+**[⬇️ Baixar para Windows](https://github.com/Valdeirsk8/Imprime-Facil/releases/latest)**: baixe o `imprime-facil-<versão>-setup.exe` e execute. O instalador não pede administrador, e depois disso o app **se atualiza sozinho**.
 
 ![Tela do Imprime Fácil: 10 cópias de um cartão 10×10 cm distribuídas em 3 folhas A4, com indicador de qualidade de 305 DPI](docs/screenshot.png)
 
@@ -27,6 +27,7 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 - **Pré-visualização** de todas as folhas em tempo real, com **zoom** (botões, Ctrl + roda do mouse ou Ctrl +/−/0) para conferir os detalhes; com zoom, arraste a folha para navegar.
 - **Arrastar e soltar** imagens (JPG, PNG, WEBP, BMP, GIF, AVIF). JPEGs com rotação EXIF são corrigidos automaticamente.
 - Lembra as últimas configurações usadas.
+- **Atualização automática** — o app procura versões novas no GitHub (15 s depois de abrir e a cada 4 h), baixa em segundo plano e avisa quando a versão está pronta: **Atualizar agora** (fecha, instala e abre de novo) ou **Depois** (instala ao fechar o app). Nunca fecha no meio de um PDF ou de uma impressão.
 
 ## Como usar
 
@@ -45,7 +46,8 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 | --- | --- | --- |
 | [Electron](https://www.electronjs.org/) | ^45.6 | Aplicação desktop (janela, diálogos, acesso a arquivos) |
 | [pdf-lib](https://pdf-lib.js.org/) | ^1.17 | Geração do PDF (embute JPEG/PNG sem recompressão, recorte e rotação) |
-| [electron-builder](https://www.electron.build/) | ^26.18 | Empacotamento do executável portátil para Windows |
+| [electron-updater](https://www.electron.build/auto-update) | ^6.8 | Atualização automática pelas GitHub Releases (confere o SHA-512 do download) |
+| [electron-builder](https://www.electron.build/) | ^26.18 | Instalador para Windows (NSIS) e arquivos de atualização (`latest.yml`, `.blockmap`) |
 
 Interface feita com HTML, CSS e JavaScript puros — sem frameworks nem bundler.
 
@@ -55,7 +57,7 @@ Interface feita com HTML, CSS e JavaScript puros — sem frameworks nem bundler.
 - **[Node.js](https://nodejs.org/)** — testado com a versão 24 (inclui o npm)
 - **Git**
 
-Quem só vai **usar** o app não precisa instalar nada: basta o `ImprimeFacil.exe`.
+Quem só vai **usar** o app não precisa de nada disso: basta o instalador da [última release](https://github.com/Valdeirsk8/Imprime-Facil/releases/latest).
 
 ## Setup do projeto
 
@@ -81,7 +83,8 @@ npm run test:all   # os dois
 
 - **Unitários** — regras de domínio (distribuição das cópias, marcas de corte, qualidade/DPI, EXIF…) e casos de uso com portas falsas (*fakes*).
 - **Integração** — o adaptador `pdf-lib` gera um PDF de verdade, que é relido para conferir páginas, tamanho do papel e que o JPEG foi embutido **uma única vez e sem recompressão**.
-- **Ponta a ponta** (`scripts/e2e-smoke.js`) — abre a janela, arrasta imagens geradas na hora, confere a pré-visualização e salva o PDF pelo fluxo real (renderer → IPC → casos de uso). Também abre o diálogo de impressão direta, com impressoras simuladas pelo próprio teste (nada é impresso), e consulta de verdade os papéis do driver *Microsoft Print to PDF*. Só o diálogo “Salvar como” e as impressoras são substituídos.
+- **Ponta a ponta** (`scripts/e2e-smoke.js`) — abre a janela, arrasta imagens geradas na hora, confere a pré-visualização e salva o PDF pelo fluxo real (renderer → IPC → casos de uso). Também abre o diálogo de impressão direta, com impressoras simuladas pelo próprio teste (nada é impresso), e consulta de verdade os papéis do driver *Microsoft Print to PDF*. Por fim, confere que a atualização automática fica desligada fora do instalador e simula o aviso de "nova versão pronta" (Atualizar agora recusado, Depois). Só o diálogo “Salvar como” e as impressoras são substituídos.
+- **Atualização real** — não dá para automatizar sem publicar: antes de cada mudança no atualizador, instale o build, gere uma versão maior sem publicar, sirva a pasta `release/<versão maior>/` num servidor HTTP local e troque o `resources\app-update.yml` do app instalado por `provider: generic` + `url: http://127.0.0.1:<porta>/`. Confira os dois caminhos (Depois → fechar; Atualizar agora) e o `updates.log`.
 
 Os testes ficam ao lado do código que testam (`*.test.js`) e não entram no executável.
 
@@ -91,7 +94,21 @@ Os testes ficam ao lado do código que testam (`*.test.js`) e não entram no exe
 npm run dist
 ```
 
-Roda todos os testes e, se passarem, cria o executável portátil em `dist/ImprimeFacil.exe` (arquivo único, ~100 MB, não precisa de instalação).
+Roda todos os testes e, se passarem, cria em `release/<versão>/`:
+
+- `imprime-facil-<versão>-setup.exe` — o instalador (~110 MB; por usuário, sem administrador, atalhos na Área de Trabalho e no Menu Iniciar);
+- `imprime-facil-<versão>-setup.exe.blockmap` — permite baixar só o que mudou entre versões;
+- `latest.yml` — versão e SHA-512 do instalador, lidos pelo app instalado para se atualizar.
+
+> O `productName` no `package.json` é **`Imprime Facil`, sem acento, de propósito**: ele define a pasta das preferências (`%APPDATA%\Imprime Facil`). Mudá-lo faria todo mundo perder as preferências.
+
+### Publicar uma versão
+
+1. Atualize a versão no `package.json` e escreva a seção dela no `CHANGELOG.md` (ela vira as notas da release).
+2. Commit e tag anotada: `git tag -a vX.Y.Z -m "Imprime Fácil vX.Y.Z"`.
+3. `npm run dist` e depois `npm run release`.
+
+O `npm run release` (`scripts/release.mjs`) confere a árvore limpa, a tag no commit atual, o `gh` com permissão de escrita, o `latest.yml` (versão, nome e SHA-512 do instalador) e o `app-update.yml` do build. Depois envia o código e a tag e cria a release com o instalador, o `.blockmap` e o `latest.yml`. A release nunca pode ser rascunho nem pré-lançamento, senão o app instalado não a enxerga.
 Na primeira execução do build, o electron-builder baixa automaticamente as ferramentas necessárias (Electron, NSIS, 7-Zip).
 
 ### Scripts disponíveis
@@ -102,7 +119,8 @@ Na primeira execução do build, o electron-builder baixa automaticamente as fer
 | `npm test` | Testes unitários e de integração |
 | `npm run test:e2e` | Teste ponta a ponta no Electron |
 | `npm run test:all` | Todos os testes |
-| `npm run dist` | Testa e gera o executável portátil em `dist/` |
+| `npm run dist` | Testa e gera o instalador e os arquivos de atualização em `release/<versão>/` |
+| `npm run release` | Publica a versão do `package.json` como GitHub Release (ver acima) |
 | `npm run screenshot` | Atualiza a captura de tela do README (`docs/screenshot.png`) |
 
 ## Arquitetura
@@ -118,7 +136,8 @@ src/
 ├── features/
 │   ├── source-image/             # Imagem de origem: abrir, detectar formato, corrigir EXIF, avaliar qualidade (DPI)
 │   ├── sheet-layout/             # Distribuição das cópias nas folhas: papéis, tamanho da cópia, algoritmo de layout
-│   └── print-export/             # Documento de impressão: posicionamento, marcas de corte, PDF e impressão direta
+│   ├── print-export/             # Documento de impressão: posicionamento, marcas de corte, PDF e impressão direta
+│   └── app-updates/              # Atualização automática: verificar, baixar e instalar versões das GitHub Releases
 └── shared/
     ├── domain/                   # Kernel compartilhado: unidades (mm/pt), modo de encaixe, DomainError
     └── __fixtures__/             # Imagens mínimas usadas nos testes
@@ -146,6 +165,7 @@ features/<feature>/
 | **source-image** | `SourceImage`, `ImageFormat`, `ExifOrientation`, `PrintQuality` | `LoadSourceImage`, `PickSourceImage` | `BrowserImageDecoder` (canvas), `ElectronImageFileDialog`, `IpcImageFilePicker`, `ImagePanel` (UI) |
 | **sheet-layout** | `Paper`, `CopySize`, `LayoutPlanner` | `planSheetLayout` | `LayoutControls`, `SheetPreview` (UI) |
 | **print-export** | `PrintJob`, `CopyPlacement`, `CutMarks`, `DocumentName`, `PrintMedia`, `PrintOptions` | `ExportPrintDocument`, `OpenExportedDocument`, `ListPrinters`, `CheckPrinterPaper`, `PrintDocument`, `OpenPrinterPreferences` | `PdfLibDocumentRenderer`, `SvgSheetMarkup`, `ElectronWebContentsPrinter`, `ElectronPrinterCatalog`, `WindowsPrinterQuery`, `WindowsPrinterPreferences`, `ElectronSaveDialog`, `NodeFileDocumentWriter`, `ElectronShellDocumentViewer`, IPC, `ExportPanel` e `PrintDialog` (UI) |
+| **app-updates** | `UpdateStatus`, `UpdatePolicy`, `UpdaterAvailability` | `KeepAppUpdated` | `ElectronAutoUpdater` (electron-updater), `ElectronUpdateStatusPublisher`, `FileUpdateLog`, `TimerScheduler`, `IpcAppUpdates`, IPC e `UpdateBanner` (UI) |
 
 ### Como funciona
 
@@ -157,7 +177,15 @@ features/<feature>/
    - **Envio:** `ElectronWebContentsPrinter` carrega o SVG numa janela oculta e isolada, a partir de arquivos temporários com a imagem original, e chama `webContents.print` em modo silencioso. Usa escala 100%, sem margens, com o papel em retrato e a orientação à parte.
    - **Papel:** `PrintMedia` (domínio) escolhe o papel a pedir ao driver, conferindo a lista de papéis da impressora (`WindowsPrinterQuery`, via PowerShell e `System.Drawing.Printing`).
    - **Validação:** a abordagem foi validada num spike com medição em pixels e régua (issue #1).
-5. **Segurança**
+5. **Atualização automática** (issue #2)
+   - **Quando:** `KeepAppUpdated` procura 15 s depois de abrir e a cada 4 h (`UpdatePolicy`), nunca duas vezes ao mesmo tempo e não mais depois que uma versão fica pronta.
+   - **Estados:** `UpdateStatus` (domínio) é a máquina de estados (procurando → baixando → pronta). Uma versão pronta não se perde por uma falha posterior, como ficar sem internet.
+   - **Mecanismo:** `ElectronAutoUpdater` usa o `electron-updater` com as releases públicas do GitHub (`build.publish` → `app-update.yml`). Baixa em segundo plano, de forma diferencial pelo `.blockmap`, e confere o SHA-512 do `latest.yml`. Nunca instala pré-lançamento nem versão mais antiga.
+   - **Quando o app não se atualiza:** fora do instalador (`npm start`, testes, E2E) ou com `IMPRIME_FACIL_DISABLE_UPDATES=1`. Nesses casos o `electron-updater` nem é carregado (`import()` dinâmico).
+   - **Instalação:** "Atualizar agora" fecha, mostra a barra do instalador e reabre. "Depois" instala em silêncio ao fechar, sem reabrir.
+   - **Sem interromper:** a raiz de composição conta os trabalhos em andamento (gerar PDF, imprimir, diálogos do Windows), e "Atualizar agora" espera eles terminarem.
+   - **Uma instância:** o app roda em uma única instância, para que o instalador nunca encontre arquivos em uso.
+6. **Segurança**
    - A interface roda com `contextIsolation`, `sandbox` e sem `nodeIntegration`.
    - O acesso ao sistema passa só pelo `preload.cjs`.
    - A interface só consegue abrir PDFs gerados na própria sessão.
@@ -171,8 +199,9 @@ features/<feature>/
 
 ## Problemas comuns
 
-- **Aviso do Windows SmartScreen ao abrir o `.exe`** — o executável não é assinado digitalmente. Clique em **Mais informações → Executar assim mesmo**.
-- **O `.exe` demora alguns segundos para abrir** — é normal no formato portátil, que se extrai a cada execução.
+- **Aviso do Windows SmartScreen ao abrir o instalador** — o instalador não é assinado digitalmente. Clique em **Mais informações → Executar assim mesmo**. As atualizações baixadas pelo próprio app não mostram esse aviso.
+- **Vim do `ImprimeFacil.exe` portátil (1.2.0 ou anterior)** — o portátil não se atualiza. Instale uma vez pelo instalador (as preferências continuam) e apague o `ImprimeFacil.exe` antigo e os atalhos que você criou para ele.
+- **A atualização não chega** — o registro fica em `%APPDATA%\Imprime Facil\logs\updates.log`. Sem internet, o app tenta de novo em 4 h. Para desligar a atualização automática (ex.: computadores gerenciados), defina a variável de ambiente `IMPRIME_FACIL_DISABLE_UPDATES=1`.
 - **`npm start` diz que o Electron não foi instalado** — versões recentes do npm podem bloquear scripts de instalação. Rode `node node_modules/electron/install.js` para baixar o binário do Electron.
 - **As medidas impressas saíram diferentes** — pelo PDF, confira se a impressão está em **Tamanho real / 100%**. Na impressão direta o app já envia em 100%.
 - **"Esta impressora não oferece papel 10×15"** — o Windows costuma instalar a mesma impressora duas vezes: com o driver do fabricante e com um driver genérico (em geral com um código no nome, como `[0006D5]`). O driver genérico não tem papéis de foto. Escolha a outra versão ou gere o PDF.

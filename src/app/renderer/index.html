@@ -15,7 +15,7 @@
         <svg viewBox="0 0 32 32"><rect x="5" y="3" width="22" height="26" rx="3"/><rect x="9" y="7" width="6" height="6" rx="1"/><rect x="17" y="7" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/><rect x="17" y="15" width="6" height="6" rx="1"/></svg>
       </div>
       <div>
-        <h1>Imprime Fácil</h1>
+        <h1>Imprime Fácil <small id="appVersion" class="app-version" hidden></small></h1>
         <p>Várias cópias por folha, na medida certa</p>
       </div>
     </header>
@@ -208,6 +208,18 @@
       <span>Acompanhe na fila de impressão do Windows.</span>
     </div>
     <button id="ptClose" class="x" aria-label="Fechar">×</button>
+  </div>
+
+  <div id="updateToast" class="toast update-toast" role="status" hidden>
+    <span class="toast-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+    </span>
+    <div>
+      <strong id="utTitle"></strong>
+      <span id="utText"></span>
+    </div>
+    <button id="utInstall" class="primary small">Atualizar agora</button>
+    <button id="utLater" class="ghost small">Depois</button>
   </div>
   </div>
 

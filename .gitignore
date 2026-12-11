@@ -1,9 +1,10 @@
 # Dependências
 node_modules/
 
-# Saída do build (electron-builder)
+# Saída do build (electron-builder): release/<versão> tem o instalador e o latest.yml
 dist/
 out/
+release/
 
 # Logs
 npm-debug.log*

@@ -4,7 +4,7 @@
 //
 // Uso: npm run test:e2e
 //   SMOKE_SCREENSHOT=caminho.png  salva uma captura da janela
-//   E2E_APP_ROOT=dist/win-unpacked/resources/app.asar  testa o app empacotado
+//   E2E_APP_ROOT=release/<versão>/win-unpacked/resources/app.asar  testa o app empacotado
 import { app, dialog } from 'electron';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,7 +64,7 @@ app.on('browser-window-created', (_event, win) => {
 
 setTimeout(() => { failures.push('tempo esgotado (120 s)'); finish(); }, 120_000).unref();
 
-// E2E_APP_ROOT permite testar o código já empacotado (ex.: dist/win-unpacked/resources/app.asar)
+// E2E_APP_ROOT permite testar o código já empacotado (ex.: release/<versão>/win-unpacked/resources/app.asar)
 const appRoot = process.env.E2E_APP_ROOT;
 await import(appRoot
   ? pathToFileURL(join(appRoot, 'src', 'app', 'main', 'main.js')).href
@@ -267,6 +267,9 @@ async function run(win, consoleErrors) {
   console.log('Imprimir direto (impressoras falsas, nada é impresso)');
   await printDirectly(win, js);
 
+  console.log('Atualização automática (fora do instalador: desligada; aviso simulado)');
+  await appUpdates(win, js);
+
   if (process.env.SMOKE_SCREENSHOT) {
     writeFileSync(process.env.SMOKE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
   }
@@ -362,6 +365,46 @@ async function printDirectly(win, js) {
   // volta ao estado anterior para a captura de tela
   await selectPaper('A4');
   await js(`setInput('margin', '5')`);
+}
+
+async function appUpdates(win, js) {
+  const until = (condition, ms = 5000) => js(`waitFor(() => ${condition}, ${ms}).then(() => true, () => false)`);
+  const announce = (version) => win.webContents.send('app-updates:status-changed', { state: 'ready', version });
+  // a versão do app testado (o empacotado, com E2E_APP_ROOT)
+  const { version } = JSON.parse(readFileSync(appRoot ? join(appRoot, 'package.json') : new URL('../package.json', import.meta.url), 'utf8'));
+
+  const status = await js(`window.api.appUpdates.status()`);
+  check(status.state === 'disabled' && status.reason === 'dev' && status.currentVersion === version,
+    `desligada fora do instalador, com a versão atual (${JSON.stringify(status)})`);
+  check(await until(`document.getElementById('appVersion').textContent === 'v${version}' && !document.getElementById('appVersion').hidden`),
+    `mostra a versão no cabeçalho (v${version})`);
+  check(await js(`document.getElementById('updateToast').hidden`), 'sem aviso enquanto não há versão pronta');
+
+  announce('9.9.0');
+  check(await until(`!document.getElementById('updateToast').hidden`), 'aviso aparece quando uma versão fica pronta');
+  check(await js(`document.getElementById('utTitle').textContent`) === 'Nova versão pronta (v9.9.0)', 'aviso diz qual versão');
+  check((await js(`document.getElementById('utText').textContent`)).includes('a imagem aberta precisará ser escolhida de novo'),
+    'avisa que a imagem aberta precisará ser escolhida de novo');
+  check(await js(`document.getElementById('updateToast').getBoundingClientRect().left >= document.querySelector('.panel').getBoundingClientRect().right`),
+    'aviso não invade o painel da esquerda');
+
+  // o processo principal recusa: aqui não há nada baixado de verdade
+  await js(`document.getElementById('utInstall').click()`);
+  check(await until(`document.getElementById('utText').textContent === 'Nenhuma atualização pronta para instalar.'`),
+    '"Atualizar agora" recusado mostra o motivo no próprio aviso');
+  check(await js(`!document.getElementById('updateToast').hidden && !document.getElementById('utInstall').disabled`),
+    'o aviso continua, com os botões habilitados');
+
+  await js(`document.getElementById('utLater').click()`);
+  check(await js(`document.getElementById('updateToast').hidden`), '"Depois" esconde o aviso');
+  announce('9.9.0');
+  await new Promise((r) => setTimeout(r, 300));
+  check(await js(`document.getElementById('updateToast').hidden`), 'a mesma versão não volta nesta sessão');
+  announce('9.9.1');
+  check(await until(`document.getElementById('utTitle').textContent === 'Nova versão pronta (v9.9.1)'`)
+    && !(await js(`document.getElementById('updateToast').hidden`)), 'uma versão mais nova volta a avisar');
+  check(!(await js(`document.getElementById('utText').classList.contains('notice')`)), 'a recusa anterior não fica no aviso da versão nova');
+  await js(`document.getElementById('utLater').click()`); // limpa a tela para a captura
 }
 
 // operadores de desenho da primeira página (content stream descompactado)

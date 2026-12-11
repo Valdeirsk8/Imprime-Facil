@@ -21,4 +21,14 @@ contextBridge.exposeInMainWorld('api', {
     print: (request) => ipcRenderer.invoke('print-export:print', request),
     openPrinterPreferences: (printerName) => ipcRenderer.invoke('print-export:printer-preferences', printerName),
   },
+  appUpdates: {
+    status: () => ipcRenderer.invoke('app-updates:status'),
+    installNow: () => ipcRenderer.invoke('app-updates:install'),
+    /** Avisa quando a situação muda. Só o dado chega à interface (nunca o `event` do Electron). */
+    onStatusChanged: (listener) => {
+      const handler = (_event, status) => listener(status);
+      ipcRenderer.on('app-updates:status-changed', handler);
+      return () => { ipcRenderer.removeListener('app-updates:status-changed', handler); };
+    },
+  },
 });

@@ -12,6 +12,8 @@ import { mountSheetPreview } from '../../features/sheet-layout/adapters/driving/
 import { IpcPrintExporter } from '../../features/print-export/adapters/driven/IpcPrintExporter.js';
 import { mountExportPanel } from '../../features/print-export/adapters/driving/ui/ExportPanel.js';
 import { mountPrintDialog } from '../../features/print-export/adapters/driving/ui/PrintDialog.js';
+import { IpcAppUpdates } from '../../features/app-updates/adapters/driven/IpcAppUpdates.js';
+import { mountUpdateBanner } from '../../features/app-updates/adapters/driving/ui/UpdateBanner.js';
 import { createStore } from './state/createStore.js';
 import { SettingsRepository } from './state/settings.js';
 import { deriveView } from './state/viewModel.js';
@@ -62,6 +64,7 @@ const views = [
   mountSheetPreview({ doc }),
   mountExportPanel({ doc, exporter, updateSettings, onError: showError }),
   mountPrintDialog({ doc, printer: exporter, updateSettings }),
+  mountUpdateBanner({ doc, updates: new IpcAppUpdates(bridge.appUpdates) }),
 ];
 
 function render(state) {
