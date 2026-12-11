@@ -1,6 +1,6 @@
 # Imprime Fácil
 
-Aplicativo desktop para Windows que monta **várias cópias de uma imagem por folha**, no **tamanho exato em centímetros**, e gera um **PDF pronto para impressão** — aproveitando o máximo do papel e sem perder qualidade.
+Aplicativo desktop para Windows que monta **várias cópias de uma imagem por folha**, no **tamanho exato em centímetros**, e gera um **PDF pronto para impressão** ou **imprime direto na impressora** — aproveitando o máximo do papel e sem perder qualidade.
 
 Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesivos e fotos pequenas.
 
@@ -19,6 +19,11 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 - **Encaixe configurável** — quando a proporção difere da imagem: *preencher (corta)*, *encaixar inteira* ou *esticar*.
 - **Papéis** — A4, A3, A5, Carta, Ofício, Foto 10×15 e 13×18, com margem e espaçamento ajustáveis.
 - **Marcas de corte** nas margens da folha.
+- **Imprimir direto na impressora** (botão **Imprimir…** ou **Ctrl+P**), sem passar pelo PDF. O app envia em **tamanho real (100%)**, sem margens extras e com a imagem na resolução original.
+  - Escolha a impressora (a última usada vem marcada).
+  - O app mostra quantas folhas vão sair e qual papel colocar, e avisa quando a margem é pequena ou quando a impressora não oferece aquele papel.
+  - Em **Preferências da impressora…** dá para escolher papel fotográfico e qualidade.
+  - **Foto 10×15** é enviada como o papel fotográfico real (4×6 pol.), e as cópias continuam no tamanho exato.
 - **Pré-visualização** de todas as folhas em tempo real, com **zoom** (botões, Ctrl + roda do mouse ou Ctrl +/−/0) para conferir os detalhes; com zoom, arraste a folha para navegar.
 - **Arrastar e soltar** imagens (JPG, PNG, WEBP, BMP, GIF, AVIF). JPEGs com rotação EXIF são corrigidos automaticamente.
 - Lembra as últimas configurações usadas.
@@ -29,8 +34,8 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 2. Escolha o **formato** (retângulo ou círculo) e, no círculo, ajuste a posição da imagem arrastando-a.
 3. Defina o **tamanho** de cada cópia (no círculo, o diâmetro) e a **quantidade**.
 4. Ajuste papel, margem e espaçamento, se necessário.
-5. Clique em **Gerar PDF** e salve.
-6. Ao imprimir, escolha **“Tamanho real” / “100%”** — nunca “Ajustar à página”, senão as medidas mudam.
+5. Clique em **Gerar PDF** e salve, ou em **Imprimir…** para mandar direto para a impressora.
+6. Se imprimir pelo PDF, escolha **“Tamanho real” / “100%”** — nunca “Ajustar à página”, senão as medidas mudam. Na impressão direta isso já é feito pelo app.
 
 > A margem padrão é de 5 mm. Se a sua impressora cortar a borda, aumente a margem.
 
@@ -76,7 +81,7 @@ npm run test:all   # os dois
 
 - **Unitários** — regras de domínio (distribuição das cópias, marcas de corte, qualidade/DPI, EXIF…) e casos de uso com portas falsas (*fakes*).
 - **Integração** — o adaptador `pdf-lib` gera um PDF de verdade, que é relido para conferir páginas, tamanho do papel e que o JPEG foi embutido **uma única vez e sem recompressão**.
-- **Ponta a ponta** (`scripts/e2e-smoke.js`) — abre a janela, arrasta imagens geradas na hora, confere a pré-visualização e salva o PDF pelo fluxo real (renderer → IPC → casos de uso). Apenas o diálogo “Salvar como” é substituído.
+- **Ponta a ponta** (`scripts/e2e-smoke.js`) — abre a janela, arrasta imagens geradas na hora, confere a pré-visualização e salva o PDF pelo fluxo real (renderer → IPC → casos de uso). Também abre o diálogo de impressão direta, com impressoras simuladas pelo próprio teste (nada é impresso), e consulta de verdade os papéis do driver *Microsoft Print to PDF*. Só o diálogo “Salvar como” e as impressoras são substituídos.
 
 Os testes ficam ao lado do código que testam (`*.test.js`) e não entram no executável.
 
@@ -113,7 +118,7 @@ src/
 ├── features/
 │   ├── source-image/             # Imagem de origem: abrir, detectar formato, corrigir EXIF, avaliar qualidade (DPI)
 │   ├── sheet-layout/             # Distribuição das cópias nas folhas: papéis, tamanho da cópia, algoritmo de layout
-│   └── print-export/             # Documento de impressão: posicionamento, marcas de corte, geração e gravação do PDF
+│   └── print-export/             # Documento de impressão: posicionamento, marcas de corte, PDF e impressão direta
 └── shared/
     ├── domain/                   # Kernel compartilhado: unidades (mm/pt), modo de encaixe, DomainError
     └── __fixtures__/             # Imagens mínimas usadas nos testes
@@ -140,14 +145,24 @@ features/<feature>/
 | --- | --- | --- | --- |
 | **source-image** | `SourceImage`, `ImageFormat`, `ExifOrientation`, `PrintQuality` | `LoadSourceImage`, `PickSourceImage` | `BrowserImageDecoder` (canvas), `ElectronImageFileDialog`, `IpcImageFilePicker`, `ImagePanel` (UI) |
 | **sheet-layout** | `Paper`, `CopySize`, `LayoutPlanner` | `planSheetLayout` | `LayoutControls`, `SheetPreview` (UI) |
-| **print-export** | `PrintJob`, `CopyPlacement`, `CutMarks`, `DocumentName` | `ExportPrintDocument`, `OpenExportedDocument` | `PdfLibDocumentRenderer`, `ElectronSaveDialog`, `NodeFileDocumentWriter`, `ElectronShellDocumentViewer`, IPC, `ExportPanel` (UI) |
+| **print-export** | `PrintJob`, `CopyPlacement`, `CutMarks`, `DocumentName`, `PrintMedia`, `PrintOptions` | `ExportPrintDocument`, `OpenExportedDocument`, `ListPrinters`, `CheckPrinterPaper`, `PrintDocument`, `OpenPrinterPreferences` | `PdfLibDocumentRenderer`, `SvgSheetMarkup`, `ElectronWebContentsPrinter`, `ElectronPrinterCatalog`, `WindowsPrinterQuery`, `WindowsPrinterPreferences`, `ElectronSaveDialog`, `NodeFileDocumentWriter`, `ElectronShellDocumentViewer`, IPC, `ExportPanel` e `PrintDialog` (UI) |
 
 ### Como funciona
 
 1. **Imagem** — JPEG (sem rotação EXIF) e PNG são mantidos byte a byte. Outros formatos, ou fotos com rotação EXIF, são convertidos para PNG (sem perda) já na orientação correta.
 2. **Layout** (`LayoutPlanner`) — para cada orientação de folha, monta um bloco principal de cópias e preenche as sobras (à direita e abaixo) com cópias giradas. Entre os arranjos possíveis escolhe o que usa **menos folhas**, depois o que tem **menos cópias giradas** e depois o que tem **mais cópias por folha**. O conjunto é centralizado na folha.
 3. **PDF** — `CopyPlacement` calcula, em mm, a matriz de transformação (incluindo a rotação), o recorte e a posição da imagem de cada cópia; `CutMarks` calcula os traços de corte, que só aparecem nas áreas livres e nunca sobre uma cópia. O adaptador `PdfLibDocumentRenderer` apenas converte isso em comandos PDF.
-4. **Segurança** — a interface roda com `contextIsolation`, `sandbox` e sem `nodeIntegration`; o acesso ao sistema passa só pelo `preload.cjs`, e a interface só consegue abrir PDFs gerados na própria sessão.
+4. **Impressão direta**
+   - **Desenho:** `SvgSheetMarkup` desenha as mesmas folhas em SVG (em mm), com a mesma geometria de `CopyPlacement` e `CutMarks`.
+   - **Envio:** `ElectronWebContentsPrinter` carrega o SVG numa janela oculta e isolada, a partir de arquivos temporários com a imagem original, e chama `webContents.print` em modo silencioso. Usa escala 100%, sem margens, com o papel em retrato e a orientação à parte.
+   - **Papel:** `PrintMedia` (domínio) escolhe o papel a pedir ao driver, conferindo a lista de papéis da impressora (`WindowsPrinterQuery`, via PowerShell e `System.Drawing.Printing`).
+   - **Validação:** a abordagem foi validada num spike com medição em pixels e régua (issue #1).
+5. **Segurança**
+   - A interface roda com `contextIsolation`, `sandbox` e sem `nodeIntegration`.
+   - O acesso ao sistema passa só pelo `preload.cjs`.
+   - A interface só consegue abrir PDFs gerados na própria sessão.
+   - Na impressão direta, o nome da impressora é sempre conferido contra a lista real no processo principal. Ele vai para o PowerShell por variável de ambiente e para o `rundll32` como argumento, nunca por um shell.
+   - A janela de impressão não tem preload e tem uma CSP que não permite scripts.
 
 ### Tecnologias e módulos
 
@@ -159,7 +174,8 @@ features/<feature>/
 - **Aviso do Windows SmartScreen ao abrir o `.exe`** — o executável não é assinado digitalmente. Clique em **Mais informações → Executar assim mesmo**.
 - **O `.exe` demora alguns segundos para abrir** — é normal no formato portátil, que se extrai a cada execução.
 - **`npm start` diz que o Electron não foi instalado** — versões recentes do npm podem bloquear scripts de instalação. Rode `node node_modules/electron/install.js` para baixar o binário do Electron.
-- **As medidas impressas saíram diferentes** — confira se a impressão está em **Tamanho real / 100%**.
+- **As medidas impressas saíram diferentes** — pelo PDF, confira se a impressão está em **Tamanho real / 100%**. Na impressão direta o app já envia em 100%.
+- **"Esta impressora não oferece papel 10×15"** — o Windows costuma instalar a mesma impressora duas vezes: com o driver do fabricante e com um driver genérico (em geral com um código no nome, como `[0006D5]`). O driver genérico não tem papéis de foto. Escolha a outra versão ou gere o PDF.
 
 ## Licença
 

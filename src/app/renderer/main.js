@@ -11,6 +11,7 @@ import { mountLayoutControls } from '../../features/sheet-layout/adapters/drivin
 import { mountSheetPreview } from '../../features/sheet-layout/adapters/driving/ui/SheetPreview.js';
 import { IpcPrintExporter } from '../../features/print-export/adapters/driven/IpcPrintExporter.js';
 import { mountExportPanel } from '../../features/print-export/adapters/driving/ui/ExportPanel.js';
+import { mountPrintDialog } from '../../features/print-export/adapters/driving/ui/PrintDialog.js';
 import { createStore } from './state/createStore.js';
 import { SettingsRepository } from './state/settings.js';
 import { deriveView } from './state/viewModel.js';
@@ -60,6 +61,7 @@ const views = [
   mountLayoutControls({ doc, getState: store.getState, updateSettings }),
   mountSheetPreview({ doc }),
   mountExportPanel({ doc, exporter, updateSettings, onError: showError }),
+  mountPrintDialog({ doc, printer: exporter, updateSettings }),
 ];
 
 function render(state) {

@@ -8,10 +8,18 @@ import { PrintExportChannels } from '../../ipcChannels.js';
  * @param {{
  *   exportPrintDocument: import('../../../application/ExportPrintDocument.js').ExportPrintDocument,
  *   openExportedDocument: import('../../../application/OpenExportedDocument.js').OpenExportedDocument,
+ *   listPrinters: import('../../../application/DirectPrinting.js').ListPrinters,
+ *   checkPrinterPaper: import('../../../application/DirectPrinting.js').CheckPrinterPaper,
+ *   printDocument: import('../../../application/DirectPrinting.js').PrintDocument,
+ *   openPrinterPreferences: import('../../../application/DirectPrinting.js').OpenPrinterPreferences,
  *   log?: (error:unknown) => void
  * }} deps
  */
-export function registerPrintExportIpc(ipcMain, { exportPrintDocument, openExportedDocument, log = console.error }) {
+export function registerPrintExportIpc(ipcMain, {
+  exportPrintDocument, openExportedDocument,
+  listPrinters, checkPrinterPaper, printDocument, openPrinterPreferences,
+  log = console.error,
+}) {
   const safely = (fn) => async (_event, ...args) => {
     try {
       return await fn(...args);
@@ -31,4 +39,9 @@ export function registerPrintExportIpc(ipcMain, { exportPrintDocument, openExpor
     await openExportedDocument.reveal(path);
     return { status: 'ok' };
   }));
+
+  ipcMain.handle(PrintExportChannels.LIST_PRINTERS, safely(() => listPrinters.execute()));
+  ipcMain.handle(PrintExportChannels.CHECK_PAPER, safely((request) => checkPrinterPaper.execute(request)));
+  ipcMain.handle(PrintExportChannels.PRINT, safely((request) => printDocument.execute(request)));
+  ipcMain.handle(PrintExportChannels.PRINTER_PREFERENCES, safely((printerName) => openPrinterPreferences.execute(printerName)));
 }

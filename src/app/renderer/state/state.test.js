@@ -98,3 +98,26 @@ test('view: o ajuste vale só no círculo e o zoom entra no DPI', () => {
   assert.equal(circle.quality.dpi, 163); // 325 DPI ÷ 2
   assert.deepEqual(deriveView(state({}, { framing })).framing, { zoom: 1, offsetX: 0, offsetY: 0 });
 });
+
+test('settings: lembra a última impressora usada', () => {
+  assert.equal(DEFAULT_SETTINGS.lastPrinterName, '');
+  assert.equal(sanitizeSettings({ lastPrinterName: 'HP Smart Tank' }).lastPrinterName, 'HP Smart Tank');
+  assert.equal(sanitizeSettings({ lastPrinterName: 42 }).lastPrinterName, '');
+  assert.equal(sanitizeSettings({ lastPrinterName: 'x'.repeat(300) }).lastPrinterName, '');
+});
+
+test('view: resumo da impressão direta (folhas, papel, orientação, margem)', () => {
+  const view = deriveView(state({ widthCm: 10, heightCm: 10, lockAspect: false, quantity: 10, orientation: 'landscape' }));
+  assert.deepEqual({ ...view.printSummary, page: { ...view.printSummary.page } }, {
+    sheets: view.layout.sheets.length,
+    paperLabel: 'A4',
+    orientationLabel: 'Paisagem',
+    page: { widthMm: 297, heightMm: 210 },
+    marginMm: 5,
+    smallMargin: false,
+  });
+  const photo = deriveView(state({ paperId: 'P10x15', widthCm: 8, heightCm: 8, lockAspect: false, quantity: 1, marginMm: 3 }));
+  assert.equal(photo.printSummary.paperLabel, 'Foto 10×15');
+  assert.equal(photo.printSummary.orientationLabel, 'Retrato');
+  assert.equal(photo.printSummary.smallMargin, true);
+});

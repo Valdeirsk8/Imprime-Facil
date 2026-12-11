@@ -16,5 +16,9 @@ contextBridge.exposeInMainWorld('api', {
     export: (request) => ipcRenderer.invoke('print-export:export', request),
     open: (path) => ipcRenderer.invoke('print-export:open', path),
     reveal: (path) => ipcRenderer.invoke('print-export:reveal', path),
+    listPrinters: () => ipcRenderer.invoke('print-export:list-printers'),
+    checkPaper: (request) => ipcRenderer.invoke('print-export:check-paper', request),
+    print: (request) => ipcRenderer.invoke('print-export:print', request),
+    openPrinterPreferences: (printerName) => ipcRenderer.invoke('print-export:printer-preferences', printerName),
   },
 });

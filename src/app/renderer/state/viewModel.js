@@ -3,7 +3,8 @@ import { FitMode, resolveFitMode } from '../../../shared/domain/FitMode.js';
 import { CopyShape } from '../../../shared/domain/CopyShape.js';
 import { CENTERED } from '../../../shared/domain/ImageFraming.js';
 import { cmToMm } from '../../../shared/domain/units.js';
-import { CopySize, planSheetLayout } from '../../../features/sheet-layout/index.js';
+import { CopySize, Orientation, findPaper, planSheetLayout } from '../../../features/sheet-layout/index.js';
+import { isSmallMargin } from '../../../features/print-export/index.js';
 import { assessPrintQuality } from '../../../features/source-image/index.js';
 
 export const DOES_NOT_FIT_MESSAGE =
@@ -61,7 +62,24 @@ export function deriveView(state) {
     showFraming: Boolean(image) && circle,
     layout,
     canExport: Boolean(image && layout && layout.copiesPerSheet > 0),
+    printSummary: layout ? printSummaryOf(settings, layout) : null,
     quality,
     error: state.error || (image ? layoutError : ''),
   };
+}
+
+/**
+ * O que a impressão direta mostra antes de enviar: folhas, papel e orientação,
+ * e se a margem é pequena demais para a impressora.
+ */
+export function printSummaryOf(settings, layout) {
+  const paperLabel = findPaper(settings.paperId).name.split(' · ')[0];
+  return Object.freeze({
+    sheets: layout.sheets.length,
+    paperLabel,
+    orientationLabel: layout.orientation === Orientation.LANDSCAPE ? 'Paisagem' : 'Retrato',
+    page: Object.freeze({ widthMm: layout.pageWidthMm, heightMm: layout.pageHeightMm }),
+    marginMm: settings.marginMm,
+    smallMargin: isSmallMargin(settings.marginMm),
+  });
 }

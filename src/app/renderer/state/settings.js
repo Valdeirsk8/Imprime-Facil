@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   gapMm: 0,
   allowRotation: true,
   cutMarks: true,
+  lastPrinterName: '', // impressão direta: última impressora usada ('' = nenhuma)
 });
 
 const RULES = {
@@ -35,6 +36,7 @@ const RULES = {
   gapMm: (v) => isNum(v) && v >= 0 && v <= 40,
   allowRotation: isBool,
   cutMarks: isBool,
+  lastPrinterName: (v) => typeof v === 'string' && v.length <= 256,
 };
 
 function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }

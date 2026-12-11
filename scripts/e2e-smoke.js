@@ -28,7 +28,31 @@ const check = (condition, message) => {
   if (!condition) failures.push(message);
 };
 
+// Impressão direta: o Chromium vê impressoras falsas e nada é impresso de verdade.
+// A consulta de papéis (PowerShell) é real: "Microsoft Print to PDF" existe em todo Windows 10/11.
+const FAKE_PRINTERS = [
+  { name: 'Impressora de Teste', displayName: 'Impressora de Teste', description: '', options: {} },
+  { name: 'Microsoft Print to PDF', displayName: 'Microsoft Print to PDF', description: '', options: {} },
+];
+const fakePrinting = { printers: FAKE_PRINTERS, fail: '', calls: [] };
+app.on('web-contents-created', (_event, contents) => {
+  contents.getPrintersAsync = async () => fakePrinting.printers;
+  contents.print = (options, callback) => {
+    contents.executeJavaScript(`(async () => {
+      const i = new Image(); i.src = document.querySelector('svg.sheet image').getAttribute('href'); await i.decode();
+      return { sheets: document.querySelectorAll('svg.sheet').length, copies: document.querySelectorAll('svg.sheet image').length,
+               imageWidth: i.naturalWidth, url: location.protocol };
+    })()`).then((page) => {
+      fakePrinting.calls.push({ options, page });
+      callback(!fakePrinting.fail, fakePrinting.fail);
+    }, (error) => callback(false, String(error)));
+  };
+});
+
+let mainWin = null;
 app.on('browser-window-created', (_event, win) => {
+  if (mainWin) return; // janelas ocultas de impressão não são a janela do app
+  mainWin = win;
   const consoleErrors = [];
   win.webContents.on('console-message', (e) => { if (e.level === 'error') consoleErrors.push(e.message); });
   win.webContents.once('did-finish-load', () => {
@@ -38,7 +62,7 @@ app.on('browser-window-created', (_event, win) => {
   });
 });
 
-setTimeout(() => { failures.push('tempo esgotado (60 s)'); finish(); }, 60_000).unref();
+setTimeout(() => { failures.push('tempo esgotado (120 s)'); finish(); }, 120_000).unref();
 
 // E2E_APP_ROOT permite testar o código já empacotado (ex.: dist/win-unpacked/resources/app.asar)
 const appRoot = process.env.E2E_APP_ROOT;
@@ -175,6 +199,12 @@ async function run(win, consoleErrors) {
   // o ponto da folha continua sob o cursor
   await js(`document.getElementById('pzIn').click(); document.getElementById('pzIn').click()`); // 150% → 200%
   check(await zoomLabel() === '200%', 'botão + avança pelas paradas (200%)');
+  // o Windows limita a janela à área de trabalho: em telas baixas a folha a 200% ainda cabe na
+  // largura e não há como rolar na horizontal. Amplia até a folha passar da área nos dois eixos.
+  const overflowsBoth = () => js(`(() => { const s = document.getElementById('sheetsScroll');
+    return s.scrollWidth > s.clientWidth * 1.15 && s.scrollHeight > s.clientHeight * 1.15; })()`);
+  for (let i = 0; i < 3 && !(await overflowsBoth()); i++) await js(`document.getElementById('pzIn').click()`);
+  const startLabel = await zoomLabel();
   const target = await js(`(() => {
     const s = document.querySelector('.stage').getBoundingClientRect();
     return { x: Math.round(s.left + s.width * 0.6), y: Math.round(s.top + s.height * 0.6) };
@@ -182,9 +212,9 @@ async function run(win, consoleErrors) {
   const fractionAt = (p) => js(`(() => { const r = document.querySelector('.sheet').getBoundingClientRect(); return [(${p.x} - r.left) / r.width, (${p.y} - r.top) / r.height]; })()`);
   const before = await fractionAt(target);
   await wheel({ type: 'mouseWheel', x: target.x, y: target.y, deltaX: 0, deltaY: 120, wheelTicksY: 1, canScroll: true, modifiers: ['control'] });
-  await js(`waitFor(() => document.getElementById('pzFit').textContent !== '200%')`).catch(() => {});
+  await js(`waitFor(() => document.getElementById('pzFit').textContent !== '${startLabel}')`).catch(() => {});
   const wheelLabel = await zoomLabel();
-  check(wheelLabel !== '200%', `Ctrl + roda muda o zoom (${wheelLabel})`);
+  check(wheelLabel !== startLabel, `Ctrl + roda muda o zoom (${startLabel} → ${wheelLabel})`);
   const after = await fractionAt(target);
   check(Math.abs(after[0] - before[0]) < 0.01 && Math.abs(after[1] - before[1]) < 0.01,
     `zoom mantém o ponto da folha sob o cursor (${before.map((v) => v.toFixed(3))} → ${after.map((v) => v.toFixed(3))})`);
@@ -234,10 +264,104 @@ async function run(win, consoleErrors) {
     'arrastar a folha não abre o "Solte a imagem aqui" nem gera erro');
   await js(`document.getElementById('pzFit').click()`);
 
+  console.log('Imprimir direto (impressoras falsas, nada é impresso)');
+  await printDirectly(win, js);
+
   if (process.env.SMOKE_SCREENSHOT) {
     writeFileSync(process.env.SMOKE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
   }
   check(consoleErrors.length === 0, `sem erros no console${consoleErrors.length ? `: ${consoleErrors.join(' | ')}` : ''}`);
+}
+
+async function printDirectly(win, js) {
+  const key = (keyCode, modifiers = []) => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+  };
+  const until = (condition, ms = 20000) => js(`waitFor(() => ${condition}, ${ms}).then(() => true, () => false)`);
+  const selectPrinter = (name) => js(`(() => { const s = document.getElementById('pdPrinter'); s.value = ${JSON.stringify(name)}; s.dispatchEvent(new Event('change')); })()`);
+  const selectPaper = (id) => js(`(() => { const p = document.getElementById('paper'); p.value = '${id}'; p.dispatchEvent(new Event('change')); })()`);
+  const paperCheck = (expected) => until(`document.getElementById('printDialog').dataset.paperCheck === '${expected}'`);
+  const twoPrinters = () => until(`document.getElementById('pdPrinter').options.length === 2`);
+
+  check(!(await js(`document.getElementById('print').disabled`)), 'botão "Imprimir…" habilitado ao lado de "Gerar PDF"');
+  await js(`document.activeElement && document.activeElement.blur(); true`);
+  key('P', ['control']);
+  check(await until(`document.getElementById('printDialog').open`, 5000), 'Ctrl+P abre o diálogo de impressão');
+  await twoPrinters();
+  check(await js(`[...document.getElementById('pdPrinter').options].map((o) => o.value).join('|')`) === 'Impressora de Teste|Microsoft Print to PDF',
+    'lista as impressoras do sistema');
+  const sheets = Number(await js(`document.getElementById('sPages').textContent`));
+  const summary = await js(`document.getElementById('pdSummary').textContent`);
+  const summaryPattern = new RegExp('^' + sheets + ' folhas? · A4 · (Retrato|Paisagem)$');
+  check(summaryPattern.test(summary), `resumo do trabalho (${summary})`);
+  check(await js(`document.getElementById('pdPaperHint').textContent`) === 'Coloque papel A4 na impressora.', 'lembra o papel a colocar');
+  check(await js(`document.getElementById('pdMarginWarn').hidden`), 'sem aviso de margem com 5 mm');
+
+  await selectPrinter('Microsoft Print to PDF');
+  check(await paperCheck('supported'), 'confere no driver que a impressora oferece A4');
+  check(await js(`document.getElementById('pdPaperWarn').hidden`), 'sem aviso de papel');
+
+  await js(`document.getElementById('pdSubmit').click()`);
+  check(await until(`!document.getElementById('printToast').hidden`), 'mostra o aviso de enviado');
+  const [call] = fakePrinting.calls;
+  const landscape = summary.endsWith('Paisagem');
+  const o = call?.options;
+  check(Boolean(o && o.silent && o.deviceName === 'Microsoft Print to PDF' && o.margins.marginType === 'none'
+    && o.scaleFactor === 100 && o.pageSize.width === 210000 && o.pageSize.height === 297000 && o.landscape === landscape),
+  `impressão silenciosa, 100%, sem margens, A4 em retrato + orientação (${JSON.stringify(o)})`);
+  const copies = Number(await js(`document.querySelectorAll('.cell').length`));
+  check(Boolean(call && call.page.sheets === sheets && call.page.copies === copies && call.page.url === 'file:'),
+    `janela oculta com ${sheets} folha(s) e ${copies} cópias em SVG (${JSON.stringify(call?.page)})`);
+  check(call?.page.imageWidth === 300, 'a imagem original carrega na janela de impressão (a CSP permite o arquivo local)');
+  check(!(await js(`document.getElementById('printDialog').open`)), 'fecha o diálogo depois de enviar');
+  check(await js(`document.getElementById('ptTitle').textContent`)
+    === `Enviado para Microsoft Print to PDF (${sheets} ${sheets === 1 ? 'folha' : 'folhas'})`, 'aviso diz para qual impressora e quantas folhas');
+  check(await js(`JSON.parse(localStorage.getItem('imprime-facil:settings:v2')).lastPrinterName`) === 'Microsoft Print to PDF',
+    'lembra a última impressora usada');
+  await js(`document.getElementById('ptClose').click()`);
+
+  console.log('Foto 10×15 numa impressora sem esse papel, margem pequena');
+  await selectPaper('P10x15');
+  await js(`setInput('margin', '3')`);
+  await js(`document.getElementById('print').click()`);
+  await twoPrinters();
+  check(await js(`document.getElementById('pdPrinter').value`) === 'Microsoft Print to PDF', 'pré-seleciona a última impressora usada');
+  check(await paperCheck('unsupported'), 'detecta que o driver não oferece 10×15');
+  check((await js(`document.getElementById('pdPaperWarn').textContent`)).includes('não oferece papel Foto 10×15'), 'avisa que falta o papel');
+  check((await js(`document.getElementById('pdMarginWarn').textContent`)).includes('Margem pequena (3 mm)'), 'avisa da margem pequena');
+
+  console.log('Falha ao imprimir');
+  fakePrinting.fail = 'failed';
+  await js(`document.getElementById('pdSubmit').click()`);
+  check(await until(`!document.getElementById('pdError').hidden`)
+    && (await js(`document.getElementById('pdError').textContent`)).includes('não aceitou o trabalho (failed)'), 'mostra o erro no diálogo');
+  check(await js(`document.getElementById('printDialog').open`), 'o diálogo continua aberto após o erro');
+  fakePrinting.fail = '';
+  key('Escape');
+  check(await until(`!document.getElementById('printDialog').open`, 5000), 'Esc fecha o diálogo');
+
+  console.log('Sem impressoras instaladas');
+  fakePrinting.printers = [];
+  await js(`document.getElementById('print').click()`);
+  check(await until(`!document.getElementById('pdEmpty').hidden`), 'mostra o estado vazio');
+  check(await js(`document.getElementById('pdSubmit').hidden && !document.getElementById('pdRefreshEmpty').hidden`), 'troca "Imprimir" por "Atualizar"');
+  fakePrinting.printers = FAKE_PRINTERS;
+  await js(`document.getElementById('pdRefreshEmpty').click()`);
+  check(await twoPrinters(), 'Atualizar encontra a impressora conectada depois');
+  await js(`document.getElementById('pdCancel').click()`);
+
+  console.log('Fechar enquanto a lista carrega');
+  const checksBefore = fakePrinting.calls.length;
+  await js(`document.getElementById('print').click(); document.getElementById('pdCancel').click(); true`);
+  await new Promise((r) => setTimeout(r, 2500)); // a listagem termina com o diálogo fechado
+  check(!(await js(`document.getElementById('printDialog').open`)), 'o diálogo continua fechado quando a lista chega');
+  check(await js(`document.getElementById('printDialog').dataset.paperCheck !== 'checking'`), 'não confere papel com o diálogo fechado');
+  check(fakePrinting.calls.length === checksBefore, 'nada é enviado à impressora');
+
+  // volta ao estado anterior para a captura de tela
+  await selectPaper('A4');
+  await js(`setInput('margin', '5')`);
 }
 
 // operadores de desenho da primeira página (content stream descompactado)
