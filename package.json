@@ -1,7 +1,7 @@
 {
   "name": "imprimefacil",
   "productName": "Imprime Facil",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Monta várias cópias de uma imagem por folha, no tamanho exato, em PDF para impressão.",
   "main": "src/app/main/main.js",
   "type": "module",

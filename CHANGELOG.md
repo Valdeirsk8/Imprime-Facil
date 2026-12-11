@@ -6,6 +6,8 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 
 ## [Não lançado]
 
+## [1.3.1] - 2026-12-11
+
 ### Alterado
 - **O app abre mais rápido** ([#3](https://github.com/Valdeirsk8/Imprime-Facil/issues/3)): a biblioteca de PDF só é carregada quando você gera o primeiro PDF, e a abertura fica cerca de 250 ms mais curta.
 
@@ -64,7 +66,8 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 - Primeira versão: várias cópias de uma imagem por folha, no tamanho exato em centímetros, em um PDF pronto para impressão.
 - Aproveitamento máximo do papel (retrato, paisagem e cópias giradas), JPEG e PNG embutidos sem recompressão, indicador de qualidade (DPI), papéis A4, A3, A5, Carta, Ofício e Foto 10×15 / 13×18, marcas de corte, pré-visualização e arrastar e soltar.
 
-[Não lançado]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.0...HEAD
+[Não lançado]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.0.0...v1.1.0
