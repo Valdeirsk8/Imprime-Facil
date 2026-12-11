@@ -6,6 +6,14 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 
 ## [Não lançado]
 
+### Alterado
+- **O app abre mais rápido** ([#3](https://github.com/Valdeirsk8/Imprime-Facil/issues/3)): a biblioteca de PDF só é carregada quando você gera o primeiro PDF, e a abertura fica cerca de 250 ms mais curta.
+
+### Para desenvolvedores
+- `PdfLibDocumentRenderer` carrega o `pdf-lib` com import dinâmico na primeira chamada de `render()`. Antes ele era importado no topo do processo principal, antes de `app.whenReady()`.
+- Novo teste de regressão: importar o adaptador não carrega o `pdf-lib`.
+- A investigação da [#3](https://github.com/Valdeirsk8/Imprime-Facil/issues/3) mostrou que a demora de ~13 s para abrir vinha do executável portátil (1.2.0 ou anterior), que descompacta o app inteiro em `%TEMP%` a cada abertura. O app instalado abre em cerca de 1 s.
+
 ## [1.3.0] - 2026-12-11
 
 ### Adicionado

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { PdfLibDocumentRenderer } from './PdfLibDocumentRenderer.js';
 import { createPrintJob } from '../../domain/PrintJob.js';
@@ -86,4 +87,22 @@ test('cópia redonda é recortada por um círculo de quatro curvas', async () =>
 test('cantos arredondados usam quatro curvas por cópia', async () => {
   const ops = await firstPageOperators(jobFor(PNG_40x20, 'png', 2, { cornerRadiusMm: 4 }));
   assert.equal(count(ops, CURVE), 2 * 4);
+});
+
+// O processo principal importa este adaptador antes de abrir a janela: o pdf-lib (~250 ms)
+// só pode ser carregado na primeira geração de PDF (#3). Processo novo, porque este
+// arquivo de teste já carregou o pdf-lib.
+test('importar o adaptador não carrega o pdf-lib (só a primeira geração de PDF carrega)', () => {
+  const script = `
+    import { createRequire } from 'node:module';
+    const { PdfLibDocumentRenderer } = await import(${JSON.stringify(import.meta.resolve('./PdfLibDocumentRenderer.js'))});
+    const loaded = () => Object.keys(createRequire(import.meta.url).cache).some((k) => k.includes('pdf-lib'));
+    const before = loaded();
+    await new PdfLibDocumentRenderer().render(JSON.parse(process.argv[1], (k, v) => (k === 'bytes' ? new Uint8Array(v) : v)));
+    console.log(JSON.stringify({ before, after: loaded() }));
+  `;
+  const job = jobFor(PNG_40x20, 'png', 1);
+  const arg = JSON.stringify(job, (k, v) => (k === 'bytes' ? Array.from(v) : v));
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script, arg], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out), { before: false, after: true });
 });

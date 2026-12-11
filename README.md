@@ -196,11 +196,18 @@ features/<feature>/
 
 - ES Modules em todo o projeto (`"type": "module"`), inclusive no processo principal do Electron e na interface — sem bundler.
 - O preload é CommonJS (`preload.cjs`), exigência dos preloads em *sandbox*.
+- Dependências pesadas ficam fora da abertura do app. O processo principal importa os adaptadores antes de criar a janela, então:
+  - o `pdf-lib` só é carregado na primeira geração de PDF;
+  - o `electron-updater` só é carregado na primeira verificação de atualização.
+
+  Um teste garante que importar o adaptador de PDF não carrega o `pdf-lib`.
 
 ## Problemas comuns
 
 - **Aviso do Windows SmartScreen ao abrir o instalador** — o instalador não é assinado digitalmente. Clique em **Mais informações → Executar assim mesmo**. As atualizações baixadas pelo próprio app não mostram esse aviso.
-- **Vim do `ImprimeFacil.exe` portátil (1.2.0 ou anterior)** — o portátil não se atualiza. Instale uma vez pelo instalador (as preferências continuam) e apague o `ImprimeFacil.exe` antigo e os atalhos que você criou para ele.
+- **Vim do `ImprimeFacil.exe` portátil (1.2.0 ou anterior)**, ou **o app demora uns 13 s para abrir**:
+  - O portátil não se atualiza e descompacta o app inteiro (~330 MB) em `%TEMP%` toda vez que abre. Instalado, o app abre em cerca de 1 s ([#3](https://github.com/Valdeirsk8/Imprime-Facil/issues/3)).
+  - Instale uma vez pelo instalador (as preferências continuam) e apague o `ImprimeFacil.exe` antigo e os atalhos que você criou para ele (`ImprimeFacil.lnk`). Use o atalho **Imprime Fácil** criado pelo instalador.
 - **A atualização não chega** — o registro fica em `%APPDATA%\Imprime Facil\logs\updates.log`. Sem internet, o app tenta de novo em 4 h. Para desligar a atualização automática (ex.: computadores gerenciados), defina a variável de ambiente `IMPRIME_FACIL_DISABLE_UPDATES=1`.
 - **`npm start` diz que o Electron não foi instalado** — versões recentes do npm podem bloquear scripts de instalação. Rode `node node_modules/electron/install.js` para baixar o binário do Electron.
 - **As medidas impressas saíram diferentes** — pelo PDF, confira se a impressão está em **Tamanho real / 100%**. Na impressão direta o app já envia em 100%.
