@@ -6,6 +6,8 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 
 ## [Não lançado]
 
+## [1.3.2] - 2026-12-11
+
 ### Para desenvolvedores
 - **Teste ponta a ponta estável** ([#4](https://github.com/Valdeirsk8/Imprime-Facil/issues/4)): os testes de zoom pela roda do mouse falhavam sempre que a janela do teste ficava atrás de outra: o Chromium para de desenhar janelas encobertas e descarta a roda injetada.
   - O E2E desliga essa detecção (`CalculateNativeWinOcclusion`) só no teste; o app não muda.
@@ -72,7 +74,8 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 - Primeira versão: várias cópias de uma imagem por folha, no tamanho exato em centímetros, em um PDF pronto para impressão.
 - Aproveitamento máximo do papel (retrato, paisagem e cópias giradas), JPEG e PNG embutidos sem recompressão, indicador de qualidade (DPI), papéis A4, A3, A5, Carta, Ofício e Foto 10×15 / 13×18, marcas de corte, pré-visualização e arrastar e soltar.
 
-[Não lançado]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.1...HEAD
+[Não lançado]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.1.0...v1.2.0
