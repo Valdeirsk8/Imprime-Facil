@@ -13,6 +13,13 @@ import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
+// No Windows, o Chromium para de desenhar uma janela encoberta por outras, e a roda do mouse
+// injetada (sendInputEvent) é descartada: os testes de zoom falhavam sempre que a janela do
+// teste abria atrás de outra ou alguém usava o computador durante o teste (#4).
+// Mantém outras features desligadas pela linha de comando (appendSwitch substitui o valor).
+const disabledFeatures = app.commandLine.getSwitchValue('disable-features');
+app.commandLine.appendSwitch('disable-features', [disabledFeatures, 'CalculateNativeWinOcclusion'].filter(Boolean).join(','));
+
 const workDir = mkdtempSync(join(tmpdir(), 'imprime-facil-e2e-'));
 const pdfPath = join(workDir, 'saida.pdf');
 app.setPath('userData', join(workDir, 'userData')); // preferências limpas
@@ -72,11 +79,8 @@ await import(appRoot
 
 async function run(win, consoleErrors) {
   const js = (code) => win.webContents.executeJavaScript(code);
-  // a roda injetada logo depois de um executeJavaScript às vezes é descartada pelo Chromium: espera um pouco antes
-  const wheel = async (event) => {
-    await new Promise((r) => setTimeout(r, 150));
-    win.webContents.sendInputEvent(event);
-  };
+  // roda do mouse pelo caminho de entrada real do Chromium (não um WheelEvent sintético no DOM)
+  const wheel = (event) => win.webContents.sendInputEvent(event);
   await js(RENDERER_HELPERS);
 
   console.log('Imagem JPEG 1200×800 arrastada para a janela');
@@ -151,13 +155,13 @@ async function run(win, consoleErrors) {
   // com o controle deslizante focado, a roda sobre o círculo muda o zoom e o controle acompanha
   // focar o controle pode rolar o painel: mede a posição do círculo de novo
   const ring = await js(`(() => { const r = document.getElementById('frameStage').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
-  await wheel({ type: 'mouseWheel', x: ring.x, y: ring.y, deltaX: 0, deltaY: 120, wheelTicksY: 1, canScroll: true });
+  wheel({ type: 'mouseWheel', x: ring.x, y: ring.y, deltaX: 0, deltaY: 120, wheelTicksY: 1, canScroll: true });
   await js(`waitFor(() => document.getElementById('zoomValue').textContent !== '200%')`).catch(() => {});
   const wheelZoom = await js(`document.getElementById('zoomValue').textContent`);
   check(wheelZoom !== '200%' && await js(`document.activeElement.id === 'zoom' && Math.round(Number(document.getElementById('zoom').value) * 100) + '%' === document.getElementById('zoomValue').textContent`),
     `controle de zoom acompanha a roda mesmo focado (${wheelZoom})`);
   const zoomBeforeTilt = wheelZoom;
-  await wheel({ type: 'mouseWheel', x: ring.x, y: ring.y, deltaX: 120, deltaY: 0, wheelTicksX: 1, canScroll: true });
+  wheel({ type: 'mouseWheel', x: ring.x, y: ring.y, deltaX: 120, deltaY: 0, wheelTicksX: 1, canScroll: true });
   await new Promise((r) => setTimeout(r, 200));
   check(await js(`document.getElementById('zoomValue').textContent`) === zoomBeforeTilt, 'rolagem só horizontal não muda o zoom do círculo');
   await js(`setInput('zoom', '2')`);
@@ -211,7 +215,7 @@ async function run(win, consoleErrors) {
   })()`);
   const fractionAt = (p) => js(`(() => { const r = document.querySelector('.sheet').getBoundingClientRect(); return [(${p.x} - r.left) / r.width, (${p.y} - r.top) / r.height]; })()`);
   const before = await fractionAt(target);
-  await wheel({ type: 'mouseWheel', x: target.x, y: target.y, deltaX: 0, deltaY: 120, wheelTicksY: 1, canScroll: true, modifiers: ['control'] });
+  wheel({ type: 'mouseWheel', x: target.x, y: target.y, deltaX: 0, deltaY: 120, wheelTicksY: 1, canScroll: true, modifiers: ['control'] });
   await js(`waitFor(() => document.getElementById('pzFit').textContent !== '${startLabel}')`).catch(() => {});
   const wheelLabel = await zoomLabel();
   check(wheelLabel !== startLabel, `Ctrl + roda muda o zoom (${startLabel} → ${wheelLabel})`);
@@ -241,7 +245,7 @@ async function run(win, consoleErrors) {
     const r = s.getBoundingClientRect();
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
   })()`);
-  await wheel({ type: 'mouseWheel', x: scrollerCenter.x, y: scrollerCenter.y, deltaX: 120, deltaY: 0, wheelTicksX: 1, canScroll: true, modifiers: ['control'] });
+  wheel({ type: 'mouseWheel', x: scrollerCenter.x, y: scrollerCenter.y, deltaX: 120, deltaY: 0, wheelTicksX: 1, canScroll: true, modifiers: ['control'] });
   await new Promise((r) => setTimeout(r, 200));
   check(await zoomLabel() === '400%', 'Ctrl + rolagem só horizontal não muda o zoom da pré-visualização');
 

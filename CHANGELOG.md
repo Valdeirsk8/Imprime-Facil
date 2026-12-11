@@ -6,6 +6,12 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 
 ## [Não lançado]
 
+### Para desenvolvedores
+- **Teste ponta a ponta estável** ([#4](https://github.com/Valdeirsk8/Imprime-Facil/issues/4)): os testes de zoom pela roda do mouse falhavam sempre que a janela do teste ficava atrás de outra: o Chromium para de desenhar janelas encobertas e descarta a roda injetada.
+  - O E2E desliga essa detecção (`CalculateNativeWinOcclusion`) só no teste; o app não muda.
+  - A espera fixa de 150 ms antes de cada roda, que tentava contornar o mesmo problema, foi removida.
+  - O `npm run dist` não precisa mais ser repetido até o teste passar.
+
 ## [1.3.1] - 2026-12-11
 
 ### Alterado
