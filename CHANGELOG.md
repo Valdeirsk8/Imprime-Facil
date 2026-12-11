@@ -1,0 +1,63 @@
+# Changelog
+
+Todas as mudanças relevantes deste projeto. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
+
+A seção de cada versão vira as notas da release no GitHub (`npm run release`).
+
+## [Não lançado]
+
+## [1.3.0] - 2026-12-11
+
+### Adicionado
+- **Atualização automática** ([#2](https://github.com/Valdeirsk8/Imprime-Facil/issues/2)): o app procura uma versão nova 15 s depois de abrir e a cada 4 h, baixa em segundo plano e avisa quando ela está pronta.
+  - **Atualizar agora:** o app fecha, instala e abre de novo, já na versão nova.
+  - **Depois:** a versão nova é instalada em silêncio quando você fechar o app.
+  - Nada interrompe o trabalho: enquanto um PDF está sendo gerado ou uma impressão está sendo enviada, **Atualizar agora** pede para aguardar. Sem internet, o app tenta de novo mais tarde, sem nada na tela.
+  - O download é conferido (SHA-512) antes de instalar. Versões de teste e versões mais antigas nunca são instaladas.
+- **Instalador para Windows** (`imprime-facil-1.3.0-setup.exe`) no lugar do executável portátil. Não pede administrador nem faz perguntas, e cria os atalhos na Área de Trabalho e no Menu Iniciar. O executável portátil não sabe se atualizar, por isso deixa de ser publicado.
+- A **versão do app** aparece no cabeçalho, ao lado do nome.
+
+### Alterado
+- Abrir o app de novo com ele já aberto traz a janela existente para a frente, em vez de abrir uma segunda cópia.
+
+### Para desenvolvedores
+- Nova feature `app-updates` (domínio, aplicação e adaptadores):
+  - `electron-updater` carregado só no app instalado; `npm start`, os testes e o E2E nunca o carregam;
+  - registro em `%APPDATA%\Imprime Facil\logs\updates.log`;
+  - desligue com `IMPRIME_FACIL_DISABLE_UPDATES=1`.
+- `npm run dist` gera o instalador, o `.blockmap` e o `latest.yml` em `release/<versão>/`; `npm run release` publica a release a partir desta seção do changelog.
+- 203 testes unitários e de integração (eram 149), com novos cenários ponta a ponta para o aviso de atualização.
+
+## [1.2.0] - 2026-12-10
+
+### Adicionado
+- **Imprimir direto na impressora** ([#1](https://github.com/Valdeirsk8/Imprime-Facil/issues/1)), sem passar pelo PDF: botão **Imprimir…**, ao lado de **Gerar PDF**, ou o atalho **Ctrl+P**.
+  - O app envia em **tamanho real (100%)**, sem margens extras e com a imagem na resolução original.
+  - Escolha da impressora: a última usada já vem marcada; **Atualizar** encontra uma impressora ligada depois.
+  - Resumo antes de imprimir (folhas, papel e orientação) e lembrete do papel a colocar na impressora.
+  - Avisos quando a margem é pequena demais (menos de 4 mm) e quando a impressora não oferece o papel do trabalho.
+  - **Preferências da impressora…** abre o driver para escolher papel fotográfico, adesivo ou a qualidade.
+  - **Foto 10×15** é enviada como o papel fotográfico real (4×6 pol.), com as cópias no tamanho exato.
+
+## [1.1.0] - 2026-12-05
+
+### Adicionado
+- **Formato da cópia:** **Retângulo** ou **Círculo** (adesivos redondos, mesmo a partir de uma foto retangular), com o tamanho virando o diâmetro.
+- **Posição no círculo:** arraste a imagem e use o **zoom** para escolher o que aparece; **Centralizar** volta ao início.
+- **Cantos arredondados** no retângulo, com o raio em milímetros.
+- **Zoom na pré-visualização das folhas:** botões − / +, **Ctrl + roda do mouse** e **Ctrl + / − / 0**; com zoom, arraste a folha para navegar.
+
+### Alterado
+- O indicador de qualidade (DPI) considera o zoom dentro do círculo, e o nome sugerido do PDF indica o diâmetro.
+
+## [1.0.0] - 2026-12-02
+
+### Adicionado
+- Primeira versão: várias cópias de uma imagem por folha, no tamanho exato em centímetros, em um PDF pronto para impressão.
+- Aproveitamento máximo do papel (retrato, paisagem e cópias giradas), JPEG e PNG embutidos sem recompressão, indicador de qualidade (DPI), papéis A4, A3, A5, Carta, Ofício e Foto 10×15 / 13×18, marcas de corte, pré-visualização e arrastar e soltar.
+
+[Não lançado]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/Valdeirsk8/Imprime-Facil/releases/tag/v1.0.0
