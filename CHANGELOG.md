@@ -6,6 +6,8 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 
 ## [Não lançado]
 
+## [1.4.0] - 2026-12-11
+
 ### Adicionado
 - **Várias imagens no mesmo trabalho** ([#5](https://github.com/Valdeirsk8/Imprime-Facil/issues/5)): para chaveiros, adesivos ou bolas de Natal com a foto de cada aluno de uma turma.
   - Escolha várias imagens no diálogo ou arraste várias para a janela (até 100). **+ Adicionar imagens** acrescenta mais depois.
@@ -100,7 +102,8 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 - Primeira versão: várias cópias de uma imagem por folha, no tamanho exato em centímetros, em um PDF pronto para impressão.
 - Aproveitamento máximo do papel (retrato, paisagem e cópias giradas), JPEG e PNG embutidos sem recompressão, indicador de qualidade (DPI), papéis A4, A3, A5, Carta, Ofício e Foto 10×15 / 13×18, marcas de corte, pré-visualização e arrastar e soltar.
 
-[Não lançado]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.2...HEAD
+[Não lançado]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Valdeirsk8/Imprime-Facil/compare/v1.2.0...v1.3.0
