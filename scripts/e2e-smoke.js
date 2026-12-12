@@ -48,8 +48,9 @@ app.on('web-contents-created', (_event, contents) => {
   contents.print = (options, callback) => {
     contents.executeJavaScript(`(async () => {
       const i = new Image(); i.src = document.querySelector('svg.sheet image').getAttribute('href'); await i.decode();
-      return { sheets: document.querySelectorAll('svg.sheet').length, copies: document.querySelectorAll('svg.sheet image').length,
-               imageWidth: i.naturalWidth, url: location.protocol };
+      const hrefs = [...document.querySelectorAll('svg.sheet image')].map((img) => img.getAttribute('href'));
+      return { sheets: document.querySelectorAll('svg.sheet').length, copies: hrefs.length,
+               images: new Set(hrefs).size, imageWidth: i.naturalWidth, url: location.protocol };
     })()`).then((page) => {
       fakePrinting.calls.push({ options, page });
       callback(!fakePrinting.fail, fakePrinting.fail);
@@ -281,6 +282,9 @@ async function run(win, consoleErrors) {
   console.log('Atualização automática (fora do instalador: desligada; aviso simulado)');
   await appUpdates(win, js);
 
+  console.log('Várias imagens (#5)');
+  await multipleImages(win, js);
+
   if (process.env.SMOKE_SCREENSHOT) {
     writeFileSync(process.env.SMOKE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
   }
@@ -473,6 +477,161 @@ async function appUpdates(win, js) {
   await js(`document.getElementById('utLater').click()`); // limpa a tela para a captura
 }
 
+// Várias imagens no mesmo trabalho (#5): escolha pelo diálogo (token → leitura pelo IPC),
+// cópias de cada, seleção, ajuste por imagem no círculo, PDF, impressão e remoção.
+async function multipleImages(win, js) {
+  const until = (condition, ms = 10000) => js(`waitFor(() => ${condition}, ${ms}).then(() => true, () => false)`);
+  const rows = () => js(`[...document.querySelectorAll('#imageList .img-row .row-name')].map((n) => n.textContent)`);
+  const selectedRow = () => js(`document.querySelector('#imageList [aria-selected=true] .row-name')?.textContent ?? ''`);
+  const cellImages = () => js(`[...document.querySelectorAll('.cell')].map((c) => Number(c.dataset.image))`);
+  const key = (keyCode) => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  const clickAt = async (selector) => {
+    const p = await js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    win.webContents.sendInputEvent({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    win.webContents.sendInputEvent({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+  };
+
+  // arquivos de verdade no disco, devolvidos fora da ordem natural
+  const files = { '10-Ana.jpg': ['image/jpeg', 600, 600], '2-Bruno.png': ['image/png', 800, 600], '1-Carla.jpg': ['image/jpeg', 640, 640] };
+  const picked = [];
+  for (const [name, [type, w, h]] of Object.entries(files)) {
+    const path = join(workDir, name);
+    writeFileSync(path, Buffer.from(await js(`generatedBase64('${type}', ${w}, ${h})`), 'base64'));
+    picked.push(path);
+  }
+  dialog.showOpenDialog = async (_win, options) => (options?.properties?.includes('multiSelections')
+    ? { canceled: false, filePaths: picked } : { canceled: true, filePaths: [] });
+
+  console.log('Escolher 3 imagens no diálogo (com uma imagem aberta, troca)');
+  await js(`document.getElementById('pick').click()`);
+  check(await until(`document.querySelectorAll('#imageList .img-row').length === 3`), 'a lista mostra as 3 imagens escolhidas');
+  check((await rows()).join('|') === '1-Carla.jpg|2-Bruno.png|10-Ana.jpg', `em ordem natural dos nomes (${(await rows()).join(', ')})`);
+  check(await js(`document.getElementById('imagesTitle').textContent`) === 'Imagens (3)', 'título conta as imagens');
+  check(await js(`document.getElementById('qtyTitle').textContent`) === 'Cópias de cada imagem'
+    && await js(`document.getElementById('qty').value`) === '1', 'quantidade vira "cópias de cada imagem", começando em 1');
+  check(await js(`JSON.parse(localStorage.getItem('imprime-facil:settings:v2')).quantity`) === 10,
+    'a quantidade salva (de uma imagem) não muda');
+  check((await cellImages()).join(',') === '0,1,2', 'uma cópia de cada na pré-visualização');
+
+  await js(`setInput('qty', '2')`);
+  check((await cellImages()).join(',') === '0,0,1,1,2,2', '2 cópias de cada, agrupadas por imagem');
+  check((await js(`document.getElementById('qtyTotal').textContent`)).startsWith('6 cópias no total'), 'mostra o total de cópias');
+
+  console.log('Círculo: cada imagem com o seu ajuste');
+  await js(`document.querySelector('#shape [data-shape="circle"]').click()`);
+  await js(`document.querySelector('#presets .chip[data-w="5"][data-h="5"]').click()`);
+  check(await js(`document.getElementById('frameCount').textContent`) === '1 de 3'
+    && await js(`document.getElementById('frameName').textContent`) === '1-Carla.jpg'
+    && await js(`document.getElementById('framePrev').disabled`), 'o editor mostra a 1ª de 3');
+  await js(`document.getElementById('frameNext').click()`);
+  check(await selectedRow() === '2-Bruno.png' && await js(`document.getElementById('frameName').textContent`) === '2-Bruno.png',
+    '▶ passa para a próxima (a lista acompanha)');
+  check(await js(`[...document.querySelectorAll('.cell.selected')].map((c) => c.dataset.image).join(',')`) === '1,1',
+    'as cópias da selecionada ficam destacadas');
+  await clickAt('.cell[data-image="2"]');
+  check(await until(`document.getElementById('frameName').textContent === '10-Ana.jpg'`, 3000)
+    && await js(`document.getElementById('frameNext').disabled`), 'clicar numa cópia seleciona a imagem dela');
+  // com zoom na pré-visualização o ponteiro fica capturado pelo pan: o clique ainda acha a cópia
+  await js(`document.getElementById('pzIn').click(); document.getElementById('pzIn').click();
+    document.getElementById('sheetsScroll').scrollTo(0, 0); true`);
+  await clickAt('.cell[data-image="1"]');
+  check(await until(`document.getElementById('frameName').textContent === '2-Bruno.png'`, 3000), 'com zoom, clicar numa cópia também seleciona');
+  await js(`document.getElementById('pzFit').click()`);
+  await js(`document.getElementById('imageList').focus()`);
+  key('Home');
+  check(await until(`document.getElementById('frameName').textContent === '1-Carla.jpg'`, 3000), 'Home na lista vai para a primeira');
+
+  const imgWidth = (index) => js(`parseFloat(document.querySelector('.cell[data-image="${index}"] img').style.width)`);
+  const [carla, bruno] = [await imgWidth(0), await imgWidth(1)];
+  await js(`document.getElementById('zoom').focus(); setInput('zoom', '2')`);
+  check(Math.abs(await imgWidth(0) / carla - 2) < 0.01 && await imgWidth(1) === bruno, 'o zoom muda só a imagem selecionada');
+
+  console.log('Arrastar mais uma imagem para a metade direita (adicionar)');
+  await js(`(async () => {
+    const dt = new DataTransfer(); dt.items.add(await generatedImage('image/jpeg', '3-Davi.jpg', 500, 500));
+    window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, clientX: innerWidth * 0.75, bubbles: true, cancelable: true }));
+    window.__overlay = { add: !document.getElementById('dropAdd').hidden && document.getElementById('dropAdd').classList.contains('active'),
+                         replace: !document.getElementById('dropReplace').hidden };
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: innerWidth * 0.75, bubbles: true, cancelable: true }));
+  })()`);
+  check(await js(`window.__overlay.add && window.__overlay.replace`), 'ao arrastar, a janela se divide em "Trocar" e "Adicionar"');
+  check(await until(`document.querySelectorAll('#imageList .img-row').length === 4`), 'a imagem entra no fim da lista');
+  check((await rows()).at(-1) === '3-Davi.jpg' && await selectedRow() === '1-Carla.jpg', 'a seleção não muda');
+
+  await js(`document.getElementById('save').click()`);
+  await js(`waitFor(() => !document.getElementById('toast').hidden)`);
+  const embedded = await pdfImages(readFileSync(pdfPath));
+  check(embedded.length === 4, `PDF com as 4 imagens, uma vez cada (${embedded.length})`);
+  check(suggestedName === '4-imagens_redondo_5cm_8un.pdf', `nome sugerido conta as imagens (${suggestedName})`);
+  check(count(await pageOperators(readFileSync(pdfPath)), CLIP) === 8, 'PDF: 8 cópias recortadas em círculo');
+
+  console.log('Imprimir direto com várias imagens');
+  const callsBefore = fakePrinting.calls.length;
+  await js(`document.getElementById('print').click()`);
+  // as opções da abertura anterior continuam no <select>: espera a lista nova
+  await until(`document.getElementById('pdLoading').hidden && !document.getElementById('pdSubmit').disabled`, 20000);
+  const summary = await js(`document.getElementById('pdSummary').textContent`);
+  check(summary.startsWith('4 imagens · 8 cópias · 1 folha · A4'), `o resumo conta imagens e cópias (${summary})`);
+  await js(`document.getElementById('pdSubmit').click()`);
+  check(await until(`!document.getElementById('printToast').hidden`, 20000), 'envia para a impressora');
+  const call = fakePrinting.calls[callsBefore];
+  check(call?.page.copies === 8 && call.page.images === 4, `cada cópia leva a sua imagem (${JSON.stringify(call?.page)})`);
+  await js(`document.getElementById('ptClose').click()`);
+
+  win.webContents.send('app-updates:status-changed', { state: 'ready', version: '9.9.2' });
+  check(await until(`(document.getElementById('utText').textContent || '').includes('as imagens abertas precisarão ser escolhidas de novo')`, 5000),
+    'o aviso de atualização fala das imagens abertas');
+  await js(`document.getElementById('utLater').click()`);
+
+  console.log('Pior qualidade e remover');
+  await js(`document.querySelector('#imageList .img-row:nth-child(2)').click()`);
+  check(await selectedRow() === '2-Bruno.png', 'clicar numa linha seleciona');
+  check((await js(`document.getElementById('dpiBadge').textContent`)).startsWith('Pior:'), 'o indicador geral mostra a pior qualidade');
+  await js(`document.getElementById('dpiBadge').click()`);
+  check(await selectedRow() === '1-Carla.jpg', 'clicar no indicador seleciona a de pior qualidade (a com zoom)');
+  await js(`document.querySelector('#imageList .img-row:last-child .row-x').click()`);
+  check((await rows()).join('|') === '1-Carla.jpg|2-Bruno.png|10-Ana.jpg', '× remove aquela imagem');
+  check(await js(`document.getElementById('toast').hidden`), 'o aviso "PDF salvo" some quando as imagens mudam');
+  await js(`document.getElementById('imageList').focus()`);
+  key('End');
+  key('Delete');
+  key('Delete');
+  check(await until(`document.getElementById('imageList').hidden`, 3000), 'Delete na lista remove a selecionada; com uma, volta ao modo simples');
+  check(await js(`document.activeElement.id`) === 'pick', 'o foco vai para a imagem que ficou');
+  check(await js(`document.getElementById('imgPx').textContent`) === '640 × 640 px'
+    && await js(`document.getElementById('zoomValue').textContent`) === '200%', 'a imagem que ficou mantém o seu ajuste');
+  check(await js(`document.getElementById('qtyTitle').textContent`) === 'Quantidade'
+    && await js(`document.getElementById('qty').value`) === '10', 'com uma imagem, volta a quantidade salva (10)');
+
+  console.log('Soltar na metade esquerda troca todas; "Remover todas" pede confirmação');
+  await js(`(async () => {
+    const dt = new DataTransfer();
+    dt.items.add(await generatedImage('image/jpeg', 'b.jpg', 300, 300));
+    dt.items.add(await generatedImage('image/png', 'a.png', 300, 300));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: 20, bubbles: true, cancelable: true }));
+  })()`);
+  check(await until(`[...document.querySelectorAll('#imageList .row-name')].map((n) => n.textContent).join('|') === 'a.png|b.jpg'`),
+    'troca a imagem aberta pelas soltas');
+  await js(`document.getElementById('removeAll').click()`);
+  check(await js(`document.getElementById('removeAll').textContent`) === 'Confirmar?' && (await rows()).length === 2,
+    'o primeiro clique só pede confirmação');
+  await js(`document.getElementById('removeAll').click()`);
+  check(await js(`!document.getElementById('empty').hidden && document.getElementById('summary').hidden`), 'confirmado, volta ao início');
+
+  console.log('Lote com arquivos que não abrem');
+  await js(`(async () => {
+    dropFiles([await generatedImage('image/jpeg', 'boa.jpg', 400, 300),
+      new File(['oi'], 'notas.txt', { type: 'text/plain' }),
+      new File([new Uint8Array([1, 2, 3, 4])], 'quebrada.jpg', { type: 'image/jpeg' })]);
+  })()`);
+  check(await until(`document.getElementById('imgPx').textContent === '400 × 300 px'`), 'a imagem boa abre');
+  const failure = await js(`document.getElementById('error').textContent`);
+  check(failure === '2 arquivos não puderam ser abertos: notas.txt, quebrada.jpg.', `diz quais não abriram (${failure})`);
+}
+
 // operadores de desenho da primeira página (content stream descompactado)
 async function pageOperators(bytes) {
   const pdf = await PDFDocument.load(bytes);
@@ -527,6 +686,12 @@ const RENDERER_HELPERS = `
   };
   window.dropGeneratedImage = async (type, name, w, h, transparent = false) => {
     dropFiles([await generatedImage(type, name, w, h, transparent)]);
+  };
+  window.generatedBase64 = async (type, w, h) => {
+    const bytes = new Uint8Array(await (await generatedImage(type, 'x', w, h)).arrayBuffer());
+    let text = '';
+    for (const b of bytes) text += String.fromCharCode(b);
+    return btoa(text);
   };
   window.dropBytes = (base64, name, type) => {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));

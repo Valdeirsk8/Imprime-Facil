@@ -6,11 +6,13 @@
 export const INSTALL_TIMEOUT_MS = 20_000;
 export const INSTALL_FAILED_MESSAGE = 'Não foi possível reiniciar agora. A versão nova será instalada quando você fechar o app.';
 
-/** Texto do aviso. A imagem aberta não é guardada entre aberturas do app. */
-export function readyMessage({ hasImage }) {
-  return hasImage
-    ? 'O app fecha e abre de novo sozinho. Suas preferências ficam salvas; a imagem aberta precisará ser escolhida de novo.'
-    : 'O app fecha e abre de novo sozinho. Suas preferências ficam salvas.';
+/** Texto do aviso. As imagens abertas não são guardadas entre aberturas do app. */
+export function readyMessage({ imageCount }) {
+  const base = 'O app fecha e abre de novo sozinho. Suas preferências ficam salvas';
+  if (!imageCount) return `${base}.`;
+  return imageCount === 1
+    ? `${base}; a imagem aberta precisará ser escolhida de novo.`
+    : `${base}; as imagens abertas precisarão ser escolhidas de novo.`;
 }
 
 /** O aviso aparece para uma versão pronta que não foi dispensada ("Depois") nesta sessão. */
@@ -29,7 +31,7 @@ export function mountUpdateBanner({ doc, updates, setTimer = globalThis.setTimeo
   const $ = (id) => doc.getElementById(id);
   const dismissed = new Set();
   let status = null;
-  let hasImage = false;
+  let imageCount = 0;
   let notice = ''; // recusa de "Atualizar agora" (ex.: trabalho em andamento)
   let installing = false;
 
@@ -89,15 +91,16 @@ export function mountUpdateBanner({ doc, updates, setTimer = globalThis.setTimeo
     $('updateToast').hidden = version === null;
     if (version === null) return;
     $('utTitle').textContent = `Nova versão pronta (v${version})`;
-    $('utText').textContent = installing ? 'Atualizando…' : notice || readyMessage({ hasImage });
+    $('utText').textContent = installing ? 'Atualizando…' : notice || readyMessage({ imageCount });
     $('utText').classList.toggle('notice', Boolean(notice));
     $('utInstall').disabled = installing;
     $('utLater').disabled = installing;
   }
 
   function render(view) {
-    if (hasImage === Boolean(view.image)) return;
-    hasImage = Boolean(view.image);
+    const count = view.items?.length ?? 0;
+    if (imageCount === count) return;
+    imageCount = count;
     paint();
   }
 

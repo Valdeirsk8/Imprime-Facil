@@ -1,7 +1,8 @@
 // Adaptador de entrada (UI): tamanho da cópia, quantidade e papel.
+// Com várias imagens, a quantidade é "cópias de cada imagem" (o total aparece embaixo).
 import { round2 } from '../../../../../shared/domain/units.js';
 import {
-  COPY_SIZE_PRESETS, aspectOf, clampCm, matchesAspect, swapped, withHeight, withWidth,
+  COPY_SIZE_PRESETS, clampCm, matchesAspect, swapped, withHeight, withWidth,
 } from '../../../domain/CopySize.js';
 import { PAPERS } from '../../../domain/Paper.js';
 import { CopyShape } from '../../../../../shared/domain/CopyShape.js';
@@ -11,13 +12,15 @@ const MAX_QUANTITY = 9999;
 /**
  * @param {{
  *   doc: Document,
- *   getState: () => {settings:object, image:object|null},
+ *   getAspect: () => number|null,
  *   updateSettings: (change: (settings:object) => object) => void,
- * }} deps
+ *   setCopiesEach: (copies: number) => void,
+ * }} deps  getAspect: proporção da primeira imagem (a que a trava acompanha)
  */
-export function mountLayoutControls({ doc, getState, updateSettings }) {
+export function mountLayoutControls({ doc, getAspect, updateSettings, setCopiesEach }) {
   const $ = (id) => doc.getElementById(id);
   let lastView = null;
+  let lastMulti = false;
 
   $('paper').replaceChildren(...PAPERS.map((p) => new Option(p.name, p.id)));
   $('presets').replaceChildren(...COPY_SIZE_PRESETS.map(([w, h]) => {
@@ -29,7 +32,7 @@ export function mountLayoutControls({ doc, getState, updateSettings }) {
     return chip;
   }));
 
-  const imageAspect = () => aspectOf(getState().image);
+  const imageAspect = getAspect;
   const lockedAspect = (settings) => (settings.lockAspect ? imageAspect() : null);
   const readNumber = (el, min, max) => {
     const value = parseFloat(String(el.value).replace(',', '.'));
@@ -60,7 +63,7 @@ export function mountLayoutControls({ doc, getState, updateSettings }) {
     const chip = e.target.closest('.chip');
     if (!chip) return;
     const size = { widthCm: clampCm(+chip.dataset.w), heightCm: clampCm(+chip.dataset.h) };
-    if (getState().settings.shape === CopyShape.CIRCLE) {
+    if (lastView?.settings.shape === CopyShape.CIRCLE) {
       // no círculo o atalho define só o diâmetro (a altura do retângulo acompanha a trava, como ao digitar)
       updateSettings((s) => ({ ...s, ...withWidth(s, size.widthCm, lockedAspect(s)) }));
       return;
@@ -73,12 +76,21 @@ export function mountLayoutControls({ doc, getState, updateSettings }) {
   $('fit').addEventListener('change', () => updateSettings((s) => ({ ...s, fitMode: $('fit').value })));
 
   // ---- quantidade ----
-  onNumber('qty', 1, MAX_QUANTITY, (_s, v) => ({ quantity: Math.round(v) }));
-  $('qMinus').addEventListener('click', () => updateSettings((s) => ({ ...s, quantity: Math.max(1, s.quantity - 1) })));
-  $('qPlus').addEventListener('click', () => updateSettings((s) => ({ ...s, quantity: Math.min(MAX_QUANTITY, s.quantity + 1) })));
+  // com uma imagem é a quantidade salva nas preferências; com várias, as cópias de cada uma
+  const setQuantity = (next) => {
+    if (lastView?.multi) setCopiesEach(Math.min(lastView.maxCopiesEach, Math.max(1, next)));
+    else updateSettings((s) => ({ ...s, quantity: Math.min(MAX_QUANTITY, Math.max(1, next)) }));
+  };
+  const quantity = () => (lastView?.multi ? lastView.copiesEach : lastView?.settings.quantity ?? 1);
+  $('qty').addEventListener('input', () => {
+    const value = readNumber($('qty'), 1, lastView?.multi ? lastView.maxCopiesEach : MAX_QUANTITY);
+    if (value != null) setQuantity(Math.round(value));
+  });
+  $('qMinus').addEventListener('click', () => setQuantity(quantity() - 1));
+  $('qPlus').addEventListener('click', () => setQuantity(quantity() + 1));
   $('fill').addEventListener('click', () => {
-    const free = lastView?.layout?.freeSlots ?? 0;
-    if (free) updateSettings((s) => ({ ...s, quantity: Math.min(MAX_QUANTITY, s.quantity + free) }));
+    const more = lastView?.fillAmount ?? 0;
+    if (more) setQuantity(quantity() + more);
   });
 
   // ---- papel ----
@@ -98,10 +110,14 @@ export function mountLayoutControls({ doc, getState, updateSettings }) {
 
   function render(view) {
     lastView = view;
-    const { settings, layout } = view;
+    const { settings } = view;
     setValue('w', round2(settings.widthCm));
     setValue('h', round2(settings.heightCm));
-    setValue('qty', settings.quantity);
+    // ao entrar ou sair do modo de várias imagens o campo passa a ser outro número: atualiza mesmo focado
+    if (view.multi !== lastMulti) $('qty').value = view.multi ? view.copiesEach : settings.quantity;
+    else setValue('qty', view.multi ? view.copiesEach : settings.quantity);
+    lastMulti = view.multi;
+    $('qty').max = view.multi ? view.maxCopiesEach : MAX_QUANTITY;
     setValue('margin', settings.marginMm);
     setValue('gap', settings.gapMm);
     $('paper').value = settings.paperId;
@@ -126,9 +142,17 @@ export function mountLayoutControls({ doc, getState, updateSettings }) {
       chip.classList.toggle('on', w === round2(settings.widthCm) && (circle || h === round2(settings.heightCm)));
     });
 
-    const free = view.image && layout ? layout.freeSlots : 0;
-    $('fill').hidden = !free;
-    $('fill').textContent = `Completar a última folha (+${free})`;
+    // completar a folha: com várias imagens, só se couber mais uma de cada (o arranjo continua agrupado)
+    const more = view.fillAmount;
+    $('fill').hidden = !more;
+    $('fill').textContent = view.multi ? `Completar a folha (+${more} de cada)` : `Completar a última folha (+${more})`;
+
+    $('qtyTitle').textContent = view.multi ? 'Cópias de cada imagem' : 'Quantidade';
+    $('qty').setAttribute('aria-label', view.multi ? 'Cópias de cada imagem' : 'Quantidade');
+    $('qtyTotal').hidden = !view.multi;
+    $('qtyTotal').textContent = view.multi
+      ? `${view.totalCopies} ${view.totalCopies === 1 ? 'cópia' : 'cópias'} no total (${view.items.length} imagens × ${view.copiesEach})`
+      : '';
   }
 
   return { render };

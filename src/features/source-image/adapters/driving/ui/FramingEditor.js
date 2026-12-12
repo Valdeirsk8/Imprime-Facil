@@ -1,6 +1,7 @@
 // Adaptador de entrada (UI): centralizar e ajustar a imagem dentro do círculo.
 // Mostra a imagem inteira esmaecida com o círculo por cima; arrastar move a imagem,
-// o controle deslizante (ou a roda do mouse) aproxima.
+// o controle deslizante (ou a roda do mouse) aproxima. Cada imagem tem o seu ajuste:
+// com várias, ◀ ▶ passam de uma para outra.
 import { FitMode, fitImageInBox } from '../../../../../shared/domain/FitMode.js';
 import { CENTERED, panFraming, zoomFraming } from '../../../../../shared/domain/ImageFraming.js';
 
@@ -13,9 +14,10 @@ const WHEEL_ZOOM_STEP = 1.1;
  * @param {{
  *   doc: Document,
  *   onFraming: (framing: {zoom:number, offsetX:number, offsetY:number}) => void,
- * }} deps
+ *   onStep: (delta: number) => void,
+ * }} deps  onFraming: ajuste da imagem selecionada; onStep: seleciona a anterior (-1) ou a próxima (+1)
  */
-export function mountFramingEditor({ doc, onFraming }) {
+export function mountFramingEditor({ doc, onFraming, onStep }) {
   const $ = (id) => doc.getElementById(id);
   const stage = $('frameStage');
   const img = $('frameImg');
@@ -65,6 +67,8 @@ export function mountFramingEditor({ doc, onFraming }) {
   }, { passive: false });
 
   $('recenter').addEventListener('click', () => onFraming(CENTERED));
+  $('framePrev').addEventListener('click', () => onStep(-1));
+  $('frameNext').addEventListener('click', () => onStep(+1));
 
   // ---- teclado ----
   stage.addEventListener('keydown', (e) => {
@@ -79,6 +83,8 @@ export function mountFramingEditor({ doc, onFraming }) {
       zoomTo(current().zoom / WHEEL_ZOOM_STEP);
     } else if (e.key === '0' || e.key === 'Home') {
       onFraming(CENTERED);
+    } else if ((e.key === 'PageUp' || e.key === 'PageDown') && lastView?.multi) {
+      onStep(e.key === 'PageUp' ? -1 : +1);
     } else {
       return;
     }
@@ -89,6 +95,23 @@ export function mountFramingEditor({ doc, onFraming }) {
     lastView = view;
     $('framingCard').hidden = !view.showFraming;
     if (!view.showFraming) return;
+
+    const { index, count, item } = view.selection;
+    $('frameNav').hidden = !view.multi;
+    $('frameCount').hidden = !view.multi;
+    if (view.multi) {
+      $('frameCount').textContent = `${index + 1} de ${count}`;
+      $('frameName').textContent = item?.name ?? '';
+      $('frameName').title = item?.name ?? '';
+      // um botão focado que fica desabilitado (na ponta) derrubaria o foco para o <body>
+      const focused = doc.activeElement;
+      $('framePrev').disabled = index <= 0;
+      $('frameNext').disabled = index >= count - 1;
+      if (focused?.disabled && (focused === $('framePrev') || focused === $('frameNext'))) {
+        const other = focused === $('framePrev') ? $('frameNext') : $('framePrev');
+        (other.disabled ? stage : other).focus();
+      }
+    }
 
     if (shownUrl !== view.imageUrl) {
       shownUrl = view.imageUrl;

@@ -12,8 +12,10 @@ const SHEET_GAP_PX = 30;
 const FIT_VERTICAL_CHROME_PX = 90;
 const WHEEL_ZOOM_FACTOR = 1.1;
 
-/** @param {{doc: Document}} deps */
-export function mountSheetPreview({ doc }) {
+const CLICK_SLOP_PX = 5;
+
+/** @param {{doc: Document, onSelect: (imageId: string) => void}} deps  onSelect: clique numa cópia seleciona a imagem dela */
+export function mountSheetPreview({ doc, onSelect }) {
   const $ = (id) => doc.getElementById(id);
   const box = $('pages');
   const stage = $('sheetsScroll'); // área rolável (o resumo e o zoom ficam fora dela)
@@ -45,6 +47,18 @@ export function mountSheetPreview({ doc }) {
     else if (e.key === '0') setZoom(1);
     else return;
     e.preventDefault();
+  });
+
+  // com várias imagens, clicar numa cópia seleciona a imagem dela (um arrasto não conta)
+  let pressedAt = null;
+  box.addEventListener('pointerdown', (e) => { pressedAt = { x: e.clientX, y: e.clientY }; });
+  box.addEventListener('click', (e) => {
+    if (!lastView?.multi || !pressedAt) return;
+    if (Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > CLICK_SLOP_PX) return;
+    // durante o pan o ponteiro fica capturado pela área: procura a cópia sob o cursor
+    const cell = doc.elementFromPoint(e.clientX, e.clientY)?.closest('.cell');
+    const item = cell && lastView.items[Number(cell.dataset.image)];
+    if (item) onSelect(item.id);
   });
 
   // com zoom, arrastar a folha rola a área de pré-visualização
@@ -104,19 +118,21 @@ export function mountSheetPreview({ doc }) {
 
   function render(view) {
     lastView = view;
-    const { layout, image } = view;
-    const visible = Boolean(image && layout && layout.copiesPerSheet > 0);
+    const { layout } = view;
+    const visible = Boolean(view.hasImages && layout && layout.copiesPerSheet > 0);
     $('summary').hidden = !visible;
     if (!visible) {
       box.replaceChildren();
+      structureKey = '';
+      cells = [];
       return;
     }
-    renderSummary(layout);
+    renderSummary(view);
     renderSheets(view);
     renderZoomControls();
   }
 
-  function renderSummary(layout) {
+  function renderSummary({ layout, multi, items }) {
     const sheets = layout.sheets.length;
     $('sPer').textContent = layout.copiesPerSheet;
     $('sPages').textContent = sheets;
@@ -124,9 +140,10 @@ export function mountSheetPreview({ doc }) {
     $('sUse').textContent = `${Math.round(layout.paperUsage * 100)}%`;
     const orientation = layout.orientation === Orientation.LANDSCAPE ? 'paisagem' : 'retrato';
     const free = layout.freeSlots;
+    const images = multi ? `${items.length} imagens · ` : '';
     $('sHint').textContent = free
-      ? `Folha em ${orientation}. Sobram ${free} ${free === 1 ? 'espaço' : 'espaços'} na última folha.`
-      : `Folha em ${orientation}. Todas as folhas cheias.`;
+      ? `${images}Folha em ${orientation}. Sobram ${free} ${free === 1 ? 'espaço' : 'espaços'} na última folha.`
+      : `${images}Folha em ${orientation}. Todas as folhas cheias.`;
   }
 
   // px por mm: cabe na altura e, havendo mais de uma folha, mostra ao menos duas lado a lado.
@@ -142,12 +159,29 @@ export function mountSheetPreview({ doc }) {
     return Math.max(0.9, Math.min(2.4, byHeight, byWidth));
   }
 
-  function renderSheets({ layout, image, imageUrl, fitMode, framing, copy, settings }) {
-    const scale = previewScale(layout) * zoom;
-    const px = (mm) => `${mm * scale}px`;
-    const total = layout.sheets.length;
+  // As folhas só são reconstruídas quando muda o arranjo; ajustar uma imagem no círculo ou
+  // trocar a selecionada só repinta (arrastar no editor atualiza a cada movimento).
+  let structureKey = '';
+  let cells = []; // {cell, img, box, imageIndex, framing}
 
-    box.replaceChildren(...layout.sheets.map((slots, index) => {
+  function renderSheets(view) {
+    const { layout, fitMode, copy, settings } = view;
+    const scale = previewScale(layout) * zoom;
+    const key = JSON.stringify([scale, settings, copy, fitMode, view.imageIds, view.copiesEach, view.totalCopies]);
+    if (key !== structureKey) {
+      structureKey = key;
+      buildSheets(view, scale);
+    }
+    paintCells(view, scale);
+    box.classList.toggle('multi', view.multi);
+  }
+
+  function buildSheets({ layout, sheets, items, copy, settings, multi }, scale) {
+    const px = (mm) => `${mm * scale}px`;
+    const total = sheets.length;
+    cells = [];
+
+    box.replaceChildren(...sheets.map((slots, index) => {
       const sheet = el('div', 'sheet', { width: px(layout.pageWidthMm), height: px(layout.pageHeightMm) });
       const m = px(settings.marginMm);
       sheet.append(el('div', 'safe', { left: m, top: m, right: m, bottom: m }));
@@ -158,8 +192,12 @@ export function mountSheetPreview({ doc }) {
           left: px(slot.x), top: px(slot.y), width: px(slot.width), height: px(slot.height),
           borderRadius: radius > 0 ? px(radius) : '',
         });
-        cell.append(copyContent(slot, { image, imageUrl, fitMode, framing }, px));
+        cell.dataset.image = slot.imageIndex;
+        if (multi) cell.title = items[slot.imageIndex].name;
+        const { content, img, box: imageBox } = copyContent(slot, items[slot.imageIndex].url, px);
+        cell.append(content);
         sheet.append(cell);
+        cells.push({ cell, img, box: imageBox, imageIndex: slot.imageIndex, framing: null });
       }
 
       const figure = el('figure', 'sheet-wrap');
@@ -170,24 +208,36 @@ export function mountSheetPreview({ doc }) {
     }));
   }
 
-  // caixa no espaço da imagem (dimensões trocadas quando a cópia está girada) com a imagem posicionada
-  function copyContent(slot, { image, imageUrl, fitMode, framing }, px) {
-    const box = slot.rotated ? { width: slot.height, height: slot.width } : { width: slot.width, height: slot.height };
-    const content = el('div', 'copy', { width: px(box.width), height: px(box.height), left: '0', top: '0' });
+  /** Posiciona cada imagem na sua cópia (encaixe e ajuste da imagem) e marca as da selecionada. */
+  function paintCells({ items, fitMode, multi }, scale) {
+    const px = (mm) => `${mm * scale}px`;
+    for (const entry of cells) {
+      const item = items[entry.imageIndex];
+      entry.cell.classList.toggle('selected', multi && item.selected);
+      if (entry.framing === item.framing) continue;
+      entry.framing = item.framing;
+      const r = fitImageInBox(item.image, entry.box, fitMode, item.framing); // origem embaixo, como no PDF
+      Object.assign(entry.img.style, {
+        left: px(r.x), top: px(entry.box.height - r.y - r.height), width: px(r.width), height: px(r.height),
+      });
+    }
+  }
+
+  // caixa no espaço da imagem (dimensões trocadas quando a cópia está girada) com a imagem dentro
+  function copyContent(slot, url, px) {
+    const imageBox = slot.rotated ? { width: slot.height, height: slot.width } : { width: slot.width, height: slot.height };
+    const content = el('div', 'copy', { width: px(imageBox.width), height: px(imageBox.height), left: '0', top: '0' });
     if (slot.rotated) {
       // mesma rotação do PDF: 90° anti-horário em torno do centro da cópia
       const offset = (slot.width - slot.height) / 2;
       Object.assign(content.style, { left: px(offset), top: px(-offset), transform: 'rotate(-90deg)' });
     }
-    const r = fitImageInBox(image, box, fitMode, framing); // origem embaixo, como no PDF
-    const img = el('img', '', {
-      left: px(r.x), top: px(box.height - r.y - r.height), width: px(r.width), height: px(r.height),
-    });
-    img.src = imageUrl;
+    const img = el('img', '', {});
+    img.src = url;
     img.alt = '';
-    img.draggable = false; // senão o arrasto nativo da imagem cancela o pan e dispara o "solte a imagem aqui"
+    img.draggable = false; // senão o arrasto nativo da imagem cancela o pan e dispara o "solte as imagens aqui"
     content.append(img);
-    return content;
+    return { content, img, box: imageBox };
   }
 
   function el(tag, className, style) {

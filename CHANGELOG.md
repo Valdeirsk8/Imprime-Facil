@@ -6,6 +6,32 @@ A seção de cada versão vira as notas da release no GitHub (`npm run release`)
 
 ## [Não lançado]
 
+### Adicionado
+- **Várias imagens no mesmo trabalho** ([#5](https://github.com/Valdeirsk8/Imprime-Facil/issues/5)): para chaveiros, adesivos ou bolas de Natal com a foto de cada aluno de uma turma.
+  - Escolha várias imagens no diálogo ou arraste várias para a janela (até 100). **+ Adicionar imagens** acrescenta mais depois.
+  - A quantidade vira **cópias de cada imagem**: 1 = uma de cada, 2 = duas de cada. As cópias da mesma imagem ficam juntas na folha, e o total aparece logo abaixo. A quantidade salva para uma imagem só não muda.
+  - As imagens aparecem numa lista em ordem natural dos nomes (*2-Bruno* antes de *10-Ana*), com miniatura e o DPI das que podem sair borradas. O indicador geral mostra a de pior qualidade; um clique nele a seleciona.
+  - No círculo, cada imagem tem a sua posição e o seu zoom. Passe de uma para outra com ◀ ▶, pela lista (setas, Home, End) ou clicando numa cópia da pré-visualização, que destaca as cópias da imagem selecionada.
+  - Com imagens abertas, soltar novas na metade esquerda da janela troca todas; na metade direita, adiciona ao fim.
+  - Remova uma imagem pelo × ou com Delete na lista, ou todas de uma vez (**Remover todas** pede confirmação).
+  - Um arquivo que não abre não impede os outros: o app diz quais ficaram de fora.
+  - O PDF e a impressão direta levam cada imagem uma única vez, na resolução original. O nome sugerido conta as imagens (ex.: `30-imagens_redondo_5cm_60un.pdf`).
+
+### Alterado
+- **Fotos grandes deixam a tela mais leve:** acima de 1600 px, a pré-visualização usa uma cópia reduzida da imagem. O PDF e a impressão continuam com a original.
+- **Fotos de celular giradas (EXIF)** são gravadas de novo em JPEG de alta qualidade (95%) em vez de PNG. Uma foto de 3 MB não vira mais um PNG de 15 MB, e o PDF fica bem menor.
+- "Completar a última folha" com várias imagens acrescenta a mesma quantidade de cada (só aparece quando cabe mais uma de cada).
+
+### Para desenvolvedores
+- Domínio: `ImageList` (lista, seleção, limite e ordem natural), `ImageAssignment` (`assignImages`: imagem de cada espaço, agrupada) e `ImagePreview` (tamanho e formato da prévia).
+- `PrintJob` recebe `images[]`, cada uma com o seu enquadramento, e cada espaço do layout traz `imageIndex`. `PdfLibDocumentRenderer`, `SvgSheetMarkup` e `ElectronWebContentsPrinter` embutem cada imagem uma vez.
+- Casos de uso `LoadSourceImages` (lote em ordem natural, três por vez, falhas isoladas) e `PickSourceImages`, que substitui `PickSourceImage`.
+- `LoadSourceImage` devolve `{image, preview}` e decodifica uma vez só; a porta `ImageDecoder` passou a `open()` → `DecodedImage.encode()`.
+- O diálogo de abrir aceita vários arquivos e devolve tokens. Os bytes vêm depois, pelo novo canal `source-image:read`, que só lê o que foi escolhido no último diálogo, uma vez cada.
+- `activeWork.track` virou um `Proxy`: métodos não rastreados mantêm o `this` do objeto original (corrige o acesso a campos privados como `#picked`).
+- O estado da interface guarda `images {entries, selectedId}` e `copiesPerImage`; `deriveView` calcula o arranjo com as imagens, o total de cópias e a pior qualidade.
+- E2E: nova seção de várias imagens, com o diálogo de abrir substituído por arquivos reais no disco (token → leitura pelo IPC), zonas de soltar, seleção, ajuste por imagem, PDF, impressão, remoção e falhas parciais.
+
 ## [1.3.2] - 2026-12-11
 
 ### Para desenvolvedores

@@ -2,7 +2,7 @@
 
 Aplicativo desktop para Windows que monta **várias cópias de uma imagem por folha**, no **tamanho exato em centímetros**, e gera um **PDF pronto para impressão** ou **imprime direto na impressora** — aproveitando o máximo do papel e sem perder qualidade.
 
-Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesivos e fotos pequenas.
+Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesivos e fotos pequenas. Também monta **várias imagens diferentes na mesma folha**, como chaveiros ou bolas de Natal com a foto de cada aluno de uma turma.
 
 **[⬇️ Baixar para Windows](https://github.com/Valdeirsk8/Imprime-Facil/releases/latest)**: baixe o `imprime-facil-<versão>-setup.exe` e execute. O instalador não pede administrador, e depois disso o app **se atualiza sozinho**.
 
@@ -13,6 +13,11 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 - **Tamanho exato** — defina largura × altura em cm (com trava de proporção) ou use os atalhos (5×5, 10×10, 9×5, 10×15…).
 - **Formato da cópia** — retângulo (com ou sem **cantos arredondados**, raio em mm) ou **círculo**, ideal para adesivos redondos. No círculo, qualquer imagem (mesmo retangular) é recortada e você **arrasta para centralizar** e usa o **zoom** para ajustar o que aparece; o indicador de qualidade já considera o zoom.
 - **Quantidade livre** — informe quantas cópias quer; o app distribui nas folhas necessárias e oferece *“Completar a última folha”* quando sobra espaço.
+- **Várias imagens no mesmo trabalho** (até 100) — escolha várias no diálogo ou arraste várias para a janela. A quantidade passa a ser **cópias de cada imagem** (1 = uma de cada; 2 = duas de cada), e as cópias da mesma imagem ficam juntas na folha.
+  - As imagens aparecem numa lista, em ordem natural dos nomes (*2-Bruno* antes de *10-Ana*), com o DPI de cada uma; o indicador geral mostra a de pior qualidade, e um clique nele a seleciona.
+  - No círculo, **cada imagem tem o seu ajuste** (posição e zoom). Passe de uma para outra com ◀ ▶, pela lista ou clicando numa cópia da pré-visualização.
+  - Com imagens abertas, soltar novas na metade esquerda da janela **troca** todas; na metade direita, **adiciona** ao fim da lista.
+  - Remova uma imagem pelo × (ou Delete na lista) ou todas de uma vez. Um arquivo que não abre não impede os outros: o app diz quais ficaram de fora.
 - **Aproveitamento máximo do papel** — testa folha em retrato e paisagem e, se permitido, gira parte das cópias para caber mais (ex.: 12 cartões 9×5 cm em uma A4).
 - **Qualidade de impressão preservada** — JPEG e PNG são embutidos no PDF com os bytes originais, **sem recompressão**. A imagem é armazenada uma única vez no PDF, então o arquivo fica pequeno mesmo com muitas cópias. A exceção são fotos JPEG com rotação EXIF (fotos verticais de celular): elas são giradas e gravadas de novo em JPEG de alta qualidade (95%).
 - **Indicador de qualidade** — mostra o DPI efetivo no tamanho escolhido (≥ 300 DPI = excelente) e avisa quando a imagem pode sair borrada.
@@ -31,9 +36,9 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 
 ## Como usar
 
-1. Abra a imagem (botão **Escolher imagem…** ou arraste para a janela).
+1. Abra a imagem (botão **Escolher imagens…** ou arraste para a janela). Para várias imagens, selecione todas no diálogo (Ctrl+A ou Ctrl+clique) ou arraste todas juntas; depois, **+ Adicionar imagens** acrescenta mais.
 2. Escolha o **formato** (retângulo ou círculo) e, no círculo, ajuste a posição da imagem arrastando-a.
-3. Defina o **tamanho** de cada cópia (no círculo, o diâmetro) e a **quantidade**.
+3. Defina o **tamanho** de cada cópia (no círculo, o diâmetro) e a **quantidade** (com várias imagens, as **cópias de cada imagem**).
 4. Ajuste papel, margem e espaçamento, se necessário.
 5. Clique em **Gerar PDF** e salve, ou em **Imprimir…** para mandar direto para a impressora.
 6. Se imprimir pelo PDF, escolha **“Tamanho real” / “100%”** — nunca “Ajustar à página”, senão as medidas mudam. Na impressão direta isso já é feito pelo app.
@@ -134,7 +139,7 @@ src/
 │   ├── preload/                  # Ponte segura (contextBridge) entre interface e processo principal
 │   └── renderer/                 # Interface: HTML/CSS, estado (store, preferências, view model) e montagem dos controles
 ├── features/
-│   ├── source-image/             # Imagem de origem: abrir, detectar formato, corrigir EXIF, avaliar qualidade (DPI)
+│   ├── source-image/             # Imagens de origem: abrir uma ou várias, detectar formato, corrigir EXIF, avaliar qualidade (DPI)
 │   ├── sheet-layout/             # Distribuição das cópias nas folhas: papéis, tamanho da cópia, algoritmo de layout
 │   ├── print-export/             # Documento de impressão: posicionamento, marcas de corte, PDF e impressão direta
 │   └── app-updates/              # Atualização automática: verificar, baixar e instalar versões das GitHub Releases
@@ -162,8 +167,8 @@ features/<feature>/
 
 | Feature | Domínio | Casos de uso | Adaptadores |
 | --- | --- | --- | --- |
-| **source-image** | `SourceImage`, `ImageFormat`, `ExifOrientation`, `ImagePreview`, `PrintQuality` | `LoadSourceImage`, `PickSourceImage` | `BrowserImageDecoder` (canvas), `ElectronImageFileDialog`, `IpcImageFilePicker`, `ImagePanel` (UI) |
-| **sheet-layout** | `Paper`, `CopySize`, `LayoutPlanner` | `planSheetLayout` | `LayoutControls`, `SheetPreview` (UI) |
+| **source-image** | `SourceImage`, `ImageFormat`, `ExifOrientation`, `ImagePreview`, `ImageList`, `PrintQuality` | `LoadSourceImage`, `LoadSourceImages`, `PickSourceImages` | `BrowserImageDecoder` (canvas), `ElectronImageFileDialog`, `IpcImageFilePicker`, `ImagePanel` (UI) |
+| **sheet-layout** | `Paper`, `CopySize`, `LayoutPlanner`, `ImageAssignment` | `planSheetLayout` | `LayoutControls`, `SheetPreview` (UI) |
 | **print-export** | `PrintJob`, `CopyPlacement`, `CutMarks`, `DocumentName`, `PrintMedia`, `PrintOptions` | `ExportPrintDocument`, `OpenExportedDocument`, `ListPrinters`, `CheckPrinterPaper`, `PrintDocument`, `OpenPrinterPreferences` | `PdfLibDocumentRenderer`, `SvgSheetMarkup`, `ElectronWebContentsPrinter`, `ElectronPrinterCatalog`, `WindowsPrinterQuery`, `WindowsPrinterPreferences`, `ElectronSaveDialog`, `NodeFileDocumentWriter`, `ElectronShellDocumentViewer`, IPC, `ExportPanel` e `PrintDialog` (UI) |
 | **app-updates** | `UpdateStatus`, `UpdatePolicy`, `UpdaterAvailability` | `KeepAppUpdated` | `ElectronAutoUpdater` (electron-updater), `ElectronUpdateStatusPublisher`, `FileUpdateLog`, `TimerScheduler`, `IpcAppUpdates`, IPC e `UpdateBanner` (UI) |
 
@@ -174,11 +179,13 @@ features/<feature>/
    - JPEG com rotação EXIF é girado e gravado de novo em JPEG com qualidade 95%. Em PNG, uma foto de celular de 3 MB passaria de 15 MB, e o PDF ficaria lento e enorme.
    - Outros formatos (WEBP, AVIF, BMP, GIF) são convertidos para PNG (sem perda).
    - A imagem é decodificada uma única vez. Se o lado maior passa de 1600 px, a tela usa uma **prévia reduzida**: JPEG para fotos e WebP para PNG, que mantém a transparência. O PDF e a impressão direta usam sempre a imagem em resolução total.
-2. **Layout** (`LayoutPlanner`) — para cada orientação de folha, monta um bloco principal de cópias e preenche as sobras (à direita e abaixo) com cópias giradas. Entre os arranjos possíveis escolhe o que usa **menos folhas**, depois o que tem **menos cópias giradas** e depois o que tem **mais cópias por folha**. O conjunto é centralizado na folha.
-3. **PDF** — `CopyPlacement` calcula, em mm, a matriz de transformação (incluindo a rotação), o recorte e a posição da imagem de cada cópia; `CutMarks` calcula os traços de corte, que só aparecem nas áreas livres e nunca sobre uma cópia. O adaptador `PdfLibDocumentRenderer` apenas converte isso em comandos PDF.
+   - **Várias imagens:** `LoadSourceImages` carrega um lote em ordem natural dos nomes, três por vez (fotos de celular ocupam ~48 MB cada enquanto decodificam), e um arquivo que falha não impede os outros. `ImageList` (domínio) guarda a lista, a seleção e o limite de 100.
+   - **Leitura pelo diálogo:** o diálogo devolve só um *token* por arquivo; os bytes atravessam o IPC um arquivo por vez, quando chega a vez dele. A interface não consegue ler um caminho qualquer: só os escolhidos no último diálogo, uma vez cada.
+2. **Layout** (`LayoutPlanner`) — para cada orientação de folha, monta um bloco principal de cópias e preenche as sobras (à direita e abaixo) com cópias giradas. Entre os arranjos possíveis escolhe o que usa **menos folhas**, depois o que tem **menos cópias giradas** e depois o que tem **mais cópias por folha**. O conjunto é centralizado na folha. Com várias imagens, `ImageAssignment` diz qual imagem vai em cada espaço, na ordem da folha: as cópias de cada imagem ficam agrupadas (A, A, B, B…).
+3. **PDF** — `CopyPlacement` calcula, em mm, a matriz de transformação (incluindo a rotação), o recorte e a posição da imagem de cada cópia; `CutMarks` calcula os traços de corte, que só aparecem nas áreas livres e nunca sobre uma cópia. O adaptador `PdfLibDocumentRenderer` apenas converte isso em comandos PDF. Cada imagem é embutida uma única vez, com o seu próprio ajuste, e todas as cópias dela apontam para o mesmo objeto.
 4. **Impressão direta**
    - **Desenho:** `SvgSheetMarkup` desenha as mesmas folhas em SVG (em mm), com a mesma geometria de `CopyPlacement` e `CutMarks`.
-   - **Envio:** `ElectronWebContentsPrinter` carrega o SVG numa janela oculta e isolada, a partir de arquivos temporários com a imagem original, e chama `webContents.print` em modo silencioso. Usa escala 100%, sem margens, com o papel em retrato e a orientação à parte.
+   - **Envio:** `ElectronWebContentsPrinter` carrega o SVG numa janela oculta e isolada, a partir de arquivos temporários com as imagens originais (`img-0.jpg`, `img-1.png`…), e chama `webContents.print` em modo silencioso. Usa escala 100%, sem margens, com o papel em retrato e a orientação à parte.
    - **Papel:** `PrintMedia` (domínio) escolhe o papel a pedir ao driver, conferindo a lista de papéis da impressora (`WindowsPrinterQuery`, via PowerShell e `System.Drawing.Printing`).
    - **Validação:** a abordagem foi validada num spike com medição em pixels e régua (issue #1).
 5. **Atualização automática** (issue #2)

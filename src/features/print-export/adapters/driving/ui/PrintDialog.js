@@ -164,8 +164,7 @@ export function mountPrintDialog({ doc, printer, updateSettings }) {
       select.value = selected;
     }
 
-    $('pdSummary').textContent = summary
-      ? `${sheetsText(summary.sheets)} · ${summary.paperLabel} · ${summary.orientationLabel}` : '';
+    $('pdSummary').textContent = summary ? summaryText(summary) : '';
     $('pdPaperHint').textContent = summary ? `Coloque papel ${summary.paperLabel} na impressora.` : '';
 
     $('pdMarginWarn').hidden = !summary?.smallMargin;
@@ -224,4 +223,10 @@ async function safely(call) {
 }
 
 const sheetsText = (n) => `${n} ${n === 1 ? 'folha' : 'folhas'}`;
+
+/** Resumo do que vai para a impressora; com várias imagens, diz quantas e o total de cópias. */
+export function summaryText({ sheets, imageCount = 1, totalCopies, paperLabel, orientationLabel }) {
+  const images = imageCount > 1 ? `${imageCount} imagens · ${totalCopies} cópias · ` : '';
+  return `${images}${sheetsText(sheets)} · ${paperLabel} · ${orientationLabel}`;
+}
 const formatMm = (mm) => String(mm).replace('.', ',');

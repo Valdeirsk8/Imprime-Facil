@@ -50,8 +50,8 @@ export function mountExportPanel({ doc, exporter, updateSettings, onError }) {
   }
 
   function render(view) {
-    // o aviso "PDF salvo" se refere à imagem anterior: some ao trocar de imagem
-    if (lastView && lastView.image !== view.image) $('toast').hidden = true;
+    // o aviso "PDF salvo" se refere às imagens de antes: some quando elas mudam
+    if (lastView && lastView.imageIds !== view.imageIds) $('toast').hidden = true;
     lastView = view;
     $('marks').checked = view.settings.cutMarks;
     $('save').disabled = busy || !view.canExport;

@@ -20,10 +20,11 @@ test('"Depois" dispensa aquela versão na sessão; uma versão maior volta a apa
   assert.equal(bannerVersion({ state: 'ready', version: '1.3.2' }, dismissed), '1.3.2');
 });
 
-test('avisa que a imagem aberta precisará ser escolhida de novo só quando há uma', () => {
-  assert.doesNotMatch(readyMessage({ hasImage: false }), /imagem/);
-  assert.match(readyMessage({ hasImage: true }), /a imagem aberta precisará ser escolhida de novo/);
-  assert.match(readyMessage({ hasImage: false }), /preferências ficam salvas/);
+test('avisa que as imagens abertas precisarão ser escolhidas de novo só quando há alguma', () => {
+  assert.doesNotMatch(readyMessage({ imageCount: 0 }), /imagem/);
+  assert.match(readyMessage({ imageCount: 1 }), /a imagem aberta precisará ser escolhida de novo/);
+  assert.match(readyMessage({ imageCount: 30 }), /as imagens abertas precisarão ser escolhidas de novo/);
+  assert.match(readyMessage({ imageCount: 0 }), /preferências ficam salvas/);
 });
 
 // ---- comportamento do aviso, com um documento falso (sem DOM) ----
@@ -139,8 +140,10 @@ test('o texto acompanha a imagem aberta com o aviso já na tela; "Depois" escond
   updates.resolveStatus({ currentVersion: '1.3.0', state: 'ready', version: '1.3.1' });
   await tick();
   assert.doesNotMatch($('utText').textContent, /imagem/);
-  banner.render({ image: { width: 10 } });
+  banner.render({ items: [{ id: 'a' }] });
   assert.match($('utText').textContent, /imagem aberta/);
+  banner.render({ items: [{ id: 'a' }, { id: 'b' }] });
+  assert.match($('utText').textContent, /imagens abertas/);
   $('utLater').click();
   assert.equal($('updateToast').hidden, true);
 });
