@@ -14,7 +14,7 @@ Ideal para cartões de agradecimento, etiquetas, tags, cartões de visita, adesi
 - **Formato da cópia** — retângulo (com ou sem **cantos arredondados**, raio em mm) ou **círculo**, ideal para adesivos redondos. No círculo, qualquer imagem (mesmo retangular) é recortada e você **arrasta para centralizar** e usa o **zoom** para ajustar o que aparece; o indicador de qualidade já considera o zoom.
 - **Quantidade livre** — informe quantas cópias quer; o app distribui nas folhas necessárias e oferece *“Completar a última folha”* quando sobra espaço.
 - **Aproveitamento máximo do papel** — testa folha em retrato e paisagem e, se permitido, gira parte das cópias para caber mais (ex.: 12 cartões 9×5 cm em uma A4).
-- **Qualidade de impressão preservada** — JPEG e PNG são embutidos no PDF com os bytes originais, **sem recompressão**. A imagem é armazenada uma única vez no PDF, então o arquivo fica pequeno mesmo com muitas cópias.
+- **Qualidade de impressão preservada** — JPEG e PNG são embutidos no PDF com os bytes originais, **sem recompressão**. A imagem é armazenada uma única vez no PDF, então o arquivo fica pequeno mesmo com muitas cópias. A exceção são fotos JPEG com rotação EXIF (fotos verticais de celular): elas são giradas e gravadas de novo em JPEG de alta qualidade (95%).
 - **Indicador de qualidade** — mostra o DPI efetivo no tamanho escolhido (≥ 300 DPI = excelente) e avisa quando a imagem pode sair borrada.
 - **Encaixe configurável** — quando a proporção difere da imagem: *preencher (corta)*, *encaixar inteira* ou *esticar*.
 - **Papéis** — A4, A3, A5, Carta, Ofício, Foto 10×15 e 13×18, com margem e espaçamento ajustáveis.
@@ -162,14 +162,18 @@ features/<feature>/
 
 | Feature | Domínio | Casos de uso | Adaptadores |
 | --- | --- | --- | --- |
-| **source-image** | `SourceImage`, `ImageFormat`, `ExifOrientation`, `PrintQuality` | `LoadSourceImage`, `PickSourceImage` | `BrowserImageDecoder` (canvas), `ElectronImageFileDialog`, `IpcImageFilePicker`, `ImagePanel` (UI) |
+| **source-image** | `SourceImage`, `ImageFormat`, `ExifOrientation`, `ImagePreview`, `PrintQuality` | `LoadSourceImage`, `PickSourceImage` | `BrowserImageDecoder` (canvas), `ElectronImageFileDialog`, `IpcImageFilePicker`, `ImagePanel` (UI) |
 | **sheet-layout** | `Paper`, `CopySize`, `LayoutPlanner` | `planSheetLayout` | `LayoutControls`, `SheetPreview` (UI) |
 | **print-export** | `PrintJob`, `CopyPlacement`, `CutMarks`, `DocumentName`, `PrintMedia`, `PrintOptions` | `ExportPrintDocument`, `OpenExportedDocument`, `ListPrinters`, `CheckPrinterPaper`, `PrintDocument`, `OpenPrinterPreferences` | `PdfLibDocumentRenderer`, `SvgSheetMarkup`, `ElectronWebContentsPrinter`, `ElectronPrinterCatalog`, `WindowsPrinterQuery`, `WindowsPrinterPreferences`, `ElectronSaveDialog`, `NodeFileDocumentWriter`, `ElectronShellDocumentViewer`, IPC, `ExportPanel` e `PrintDialog` (UI) |
 | **app-updates** | `UpdateStatus`, `UpdatePolicy`, `UpdaterAvailability` | `KeepAppUpdated` | `ElectronAutoUpdater` (electron-updater), `ElectronUpdateStatusPublisher`, `FileUpdateLog`, `TimerScheduler`, `IpcAppUpdates`, IPC e `UpdateBanner` (UI) |
 
 ### Como funciona
 
-1. **Imagem** — JPEG (sem rotação EXIF) e PNG são mantidos byte a byte. Outros formatos, ou fotos com rotação EXIF, são convertidos para PNG (sem perda) já na orientação correta.
+1. **Imagem**
+   - JPEG (sem rotação EXIF) e PNG são mantidos byte a byte.
+   - JPEG com rotação EXIF é girado e gravado de novo em JPEG com qualidade 95%. Em PNG, uma foto de celular de 3 MB passaria de 15 MB, e o PDF ficaria lento e enorme.
+   - Outros formatos (WEBP, AVIF, BMP, GIF) são convertidos para PNG (sem perda).
+   - A imagem é decodificada uma única vez. Se o lado maior passa de 1600 px, a tela usa uma **prévia reduzida**: JPEG para fotos e WebP para PNG, que mantém a transparência. O PDF e a impressão direta usam sempre a imagem em resolução total.
 2. **Layout** (`LayoutPlanner`) — para cada orientação de folha, monta um bloco principal de cópias e preenche as sobras (à direita e abaixo) com cópias giradas. Entre os arranjos possíveis escolhe o que usa **menos folhas**, depois o que tem **menos cópias giradas** e depois o que tem **mais cópias por folha**. O conjunto é centralizado na folha.
 3. **PDF** — `CopyPlacement` calcula, em mm, a matriz de transformação (incluindo a rotação), o recorte e a posição da imagem de cada cópia; `CutMarks` calcula os traços de corte, que só aparecem nas áreas livres e nunca sobre uma cópia. O adaptador `PdfLibDocumentRenderer` apenas converte isso em comandos PDF.
 4. **Impressão direta**

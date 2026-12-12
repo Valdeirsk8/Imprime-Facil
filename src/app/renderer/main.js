@@ -32,21 +32,25 @@ const updateSettings = (change) => store.update((s) => ({ ...s, settings: change
 const updateFraming = (framing) => store.update({ framing });
 const showError = (message) => store.update({ error: message });
 
-function setImage(image) {
+/** @param {import('../../features/source-image/application/LoadSourceImage.js').LoadedImage} loaded */
+function setImage({ image, preview }) {
   store.update((state) => {
     if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
     const aspect = CopySize.aspectOf(image);
     const settings = state.settings.lockAspect
       ? { ...state.settings, ...CopySize.withWidth(state.settings, state.settings.widthCm, aspect) }
       : state.settings;
-    const imageUrl = URL.createObjectURL(new Blob([image.bytes], { type: MIME_TYPES[image.format] }));
+    // a tela mostra a prévia reduzida (quando a imagem é grande); a impressão usa image.bytes
+    const imageUrl = URL.createObjectURL(preview
+      ? new Blob([preview.bytes], { type: preview.mime })
+      : new Blob([image.bytes], { type: MIME_TYPES[image.format] }));
     // o ajuste no círculo é da imagem anterior: a nova começa centralizada
     return { ...state, settings, image, imageUrl, framing: CENTERED, error: '' };
   });
 }
 
 // ---- casos de uso ----
-const loadSourceImage = new LoadSourceImage({ decoder: new BrowserImageDecoder() });
+const loadSourceImage = new LoadSourceImage({ decoder: new BrowserImageDecoder(), warn: console.warn });
 const pickSourceImage = new PickSourceImage({ picker: new IpcImageFilePicker(bridge.sourceImage), loadSourceImage });
 const exporter = new IpcPrintExporter(bridge.printExport);
 

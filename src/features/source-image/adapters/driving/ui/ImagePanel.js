@@ -7,7 +7,7 @@ import { hasSupportedExtension } from '../../../domain/ImageFormat.js';
  *   pickSourceImage: import('../../../application/PickSourceImage.js').PickSourceImage,
  *   loadSourceImage: import('../../../application/LoadSourceImage.js').LoadSourceImage,
  *   pathForFile: (file: File) => string,
- *   onImage: (image: object) => void,
+ *   onImage: (loaded: import('../../../application/LoadSourceImage.js').LoadedImage) => void,
  *   onError: (message: string) => void,
  * }} deps
  */
@@ -17,8 +17,8 @@ export function mountImagePanel({ doc, pickSourceImage, loadSourceImage, pathFor
 
   async function run(load) {
     try {
-      const image = await load();
-      if (image) onImage(image);
+      const loaded = await load();
+      if (loaded) onImage(loaded);
     } catch (error) {
       console.error(error);
       onError(error?.name === 'DomainError' ? error.message : 'Não consegui abrir essa imagem. Tente um arquivo JPG ou PNG.');

@@ -12,6 +12,7 @@ import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { JPEG_40x20_EXIF_ROTATED } from '../src/shared/__fixtures__/images.js';
 
 // No Windows, o Chromium para de desenhar uma janela encoberta por outras, e a roda do mouse
 // injetada (sendInputEvent) é descartada: os testes de zoom falhavam sempre que a janela do
@@ -111,6 +112,8 @@ async function run(win, consoleErrors) {
     .filter((o) => o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
   check(images.length === 1 && images[0].dict.get(PDFName.of('Filter')) === PDFName.of('DCTDecode'),
     'JPEG embutido uma única vez, sem recompressão');
+
+  await lightImages(js);
 
   console.log('Tamanho que não cabe na folha');
   await js(`setInput('w', '90'); setInput('h', '90')`);
@@ -278,6 +281,61 @@ async function run(win, consoleErrors) {
     writeFileSync(process.env.SMOKE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
   }
   check(consoleErrors.length === 0, `sem erros no console${consoleErrors.length ? `: ${consoleErrors.join(' | ')}` : ''}`);
+}
+
+// Imagem leve (#5): a tela usa uma prévia reduzida; o PDF, a imagem original.
+// Foto de celular com rotação EXIF vira JPEG girado (não um PNG enorme).
+async function lightImages(js) {
+  const savePdf = async () => {
+    await js(`document.getElementById('save').click()`);
+    await js(`waitFor(() => !document.getElementById('toast').hidden)`);
+    return pdfImages(readFileSync(pdfPath));
+  };
+  const shownImage = () => js(`(async () => {
+    const img = document.querySelector('.cell img'); await img.decode();
+    return { width: img.naturalWidth, height: img.naturalHeight, alpha: alphaAt(img, 0.1, 0.1), opaque: alphaAt(img, 0.8, 0.8) };
+  })()`);
+
+  console.log('Foto grande (4000×3000): prévia reduzida na tela, original no PDF');
+  await js(`dropGeneratedImage('image/jpeg', 'grande.jpg', 4000, 3000)`);
+  await js(`waitFor(() => document.getElementById('imgPx').textContent === '4000 × 3000 px')`);
+  const big = await shownImage();
+  check(big.width === 1600 && big.height === 1200, `a pré-visualização usa uma prévia de 1600 px (${big.width}×${big.height})`);
+  const [bigPdf, ...extra] = await savePdf();
+  check(!extra.length && bigPdf?.filter === 'DCTDecode' && bigPdf.width === 4000 && bigPdf.height === 3000,
+    `o PDF leva a foto original, sem recompressão (${JSON.stringify(bigPdf)})`);
+
+  console.log('PNG grande com transparência (2400×3200)');
+  await js(`dropGeneratedImage('image/png', 'logo.png', 2400, 3200, true)`);
+  await js(`waitFor(() => document.getElementById('imgPx').textContent === '2400 × 3200 px')`);
+  const logo = await shownImage();
+  check(logo.width === 1200 && logo.height === 1600, `prévia de 1600 px no lado maior (${logo.width}×${logo.height})`);
+  check(logo.alpha === 0 && logo.opaque === 255, `a prévia mantém a transparência (alfa ${logo.alpha} no canto vazio, ${logo.opaque} no resto)`);
+  const [logoPdf] = await savePdf();
+  check(logoPdf?.filter === 'FlateDecode' && logoPdf.width === 2400 && logoPdf.height === 3200,
+    `o PDF leva o PNG original (${JSON.stringify(logoPdf)})`);
+
+  console.log('Foto de celular com rotação EXIF (40×20 gravada, 20×40 na tela)');
+  await js(`dropBytes('${Buffer.from(JPEG_40x20_EXIF_ROTATED).toString('base64')}', 'celular.jpg', 'image/jpeg')`);
+  await js(`waitFor(() => document.getElementById('imgPx').textContent === '20 × 40 px')`);
+  const phone = await shownImage();
+  check(phone.width === 20 && phone.height === 40, `a tela mostra a foto em pé, sem girar duas vezes (${phone.width}×${phone.height})`);
+  const [rotated] = await savePdf();
+  check(rotated?.filter === 'DCTDecode' && rotated.width === 20 && rotated.height === 40,
+    `girada e gravada de novo em JPEG, não em PNG (${JSON.stringify(rotated)})`);
+  await js(`document.getElementById('tClose').click()`);
+}
+
+/** Imagens embutidas no PDF: filtro (DCTDecode = JPEG) e tamanho em pixels. */
+async function pdfImages(bytes) {
+  const pdf = await PDFDocument.load(bytes);
+  return pdf.context.enumerateIndirectObjects().map(([, o]) => o)
+    .filter((o) => o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'))
+    .map((o) => ({
+      filter: o.dict.get(PDFName.of('Filter'))?.asString().slice(1),
+      width: o.dict.get(PDFName.of('Width'))?.asNumber(),
+      height: o.dict.get(PDFName.of('Height'))?.asNumber(),
+    }));
 }
 
 async function printDirectly(win, js) {
@@ -449,16 +507,33 @@ const RENDERER_HELPERS = `
     el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  window.dropGeneratedImage = async (type, name, w, h) => {
+  window.dropFiles = (files) => {
+    const dt = new DataTransfer();
+    files.forEach((file) => dt.items.add(file));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  };
+  window.generatedImage = async (type, name, w, h, transparent = false) => {
     const canvas = new OffscreenCanvas(w, h);
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#c9783c'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#2a2019'; ctx.fillRect(0, 0, w / 2, h / 2);
+    if (transparent) ctx.clearRect(0, 0, w / 2, h / 2); // canto superior esquerdo transparente
     const blob = await canvas.convertToBlob({ type, quality: 0.92 });
-    const file = new File([blob], name, { type });
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    return new File([blob], name, { type });
+  };
+  window.dropGeneratedImage = async (type, name, w, h, transparent = false) => {
+    dropFiles([await generatedImage(type, name, w, h, transparent)]);
+  };
+  window.dropBytes = (base64, name, type) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    dropFiles([new File([bytes], name, { type })]);
+  };
+  // alfa (0–255) de um ponto da imagem, em frações da largura e da altura
+  window.alphaAt = (img, fx, fy) => {
+    const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return ctx.getImageData(Math.floor(img.naturalWidth * fx), Math.floor(img.naturalHeight * fy), 1, 1).data[3];
   };
   true;
 `;

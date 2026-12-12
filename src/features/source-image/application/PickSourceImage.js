@@ -1,5 +1,5 @@
 /**
- * Caso de uso: o usuário escolhe um arquivo e ele é carregado como SourceImage.
+ * Caso de uso: o usuário escolhe um arquivo e ele é carregado (imagem + prévia).
  * Retorna null se a escolha for cancelada.
  */
 export class PickSourceImage {
@@ -14,6 +14,7 @@ export class PickSourceImage {
     this.loadSourceImage = loadSourceImage;
   }
 
+  /** @returns {Promise<import('./LoadSourceImage.js').LoadedImage | null>} */
   async execute() {
     const file = await this.picker.pick();
     return file ? this.loadSourceImage.execute(file) : null;
