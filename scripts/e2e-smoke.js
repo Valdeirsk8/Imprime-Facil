@@ -115,6 +115,10 @@ async function run(win, consoleErrors) {
 
   await lightImages(js);
 
+  console.log('Leitura de arquivos pelo IPC');
+  const forged = await js(`window.api.sourceImage.read('C:\\\\Windows\\\\win.ini').then(() => 'leu', (e) => e.message)`);
+  check(forged !== 'leu' && forged.includes('não foi escolhido no diálogo'), `só lê arquivos escolhidos no diálogo (${forged})`);
+
   console.log('Tamanho que não cabe na folha');
   await js(`setInput('w', '90'); setInput('h', '90')`);
   check(!(await js(`document.getElementById('error').hidden`)), 'mostra aviso de que não cabe');

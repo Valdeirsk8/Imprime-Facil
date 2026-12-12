@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LoadSourceImage } from './LoadSourceImage.js';
-import { PickSourceImage } from './PickSourceImage.js';
 import { DomainError } from '../../../shared/domain/DomainError.js';
 import { JPEG_40x20, JPEG_40x20_EXIF_ROTATED, PNG_40x20 } from '../../../shared/__fixtures__/images.js';
 
@@ -138,16 +137,4 @@ test('arquivo vazio, ilegível ou que não converte gera DomainError (e libera o
   await assert.rejects(new LoadSourceImage({ decoder }).execute({ name: 'a.webp', bytes: new Uint8Array([1, 2]) }),
     (error) => error instanceof DomainError && error.cause?.message === 'encode failed', 'guarda a causa para o console');
   assert.equal(decoder.calls.closed, 1);
-});
-
-test('PickSourceImage: cancelar retorna null; escolher carrega a imagem', async () => {
-  const loadSourceImage = new LoadSourceImage({ decoder: fakeDecoder() });
-  const cancelled = new PickSourceImage({ picker: { pick: async () => null }, loadSourceImage });
-  assert.equal(await cancelled.execute(), null);
-
-  const picked = new PickSourceImage({
-    picker: { pick: async () => ({ name: 'a.png', path: 'C:/a.png', bytes: PNG_40x20 }) },
-    loadSourceImage,
-  });
-  assert.equal((await picked.execute()).image.name, 'a.png');
 });

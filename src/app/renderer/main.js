@@ -1,7 +1,7 @@
 // Raiz de composição da interface: cria os casos de uso com seus adaptadores,
 // monta os controles de cada feature e renderiza a cada mudança de estado.
 import { CopySize } from '../../features/sheet-layout/index.js';
-import { LoadSourceImage, PickSourceImage, MIME_TYPES } from '../../features/source-image/index.js';
+import { LoadSourceImage, LoadSourceImages, PickSourceImages, MIME_TYPES } from '../../features/source-image/index.js';
 import { BrowserImageDecoder } from '../../features/source-image/adapters/driven/BrowserImageDecoder.js';
 import { IpcImageFilePicker } from '../../features/source-image/adapters/driven/IpcImageFilePicker.js';
 import { mountImagePanel } from '../../features/source-image/adapters/driving/ui/ImagePanel.js';
@@ -51,13 +51,14 @@ function setImage({ image, preview }) {
 
 // ---- casos de uso ----
 const loadSourceImage = new LoadSourceImage({ decoder: new BrowserImageDecoder(), warn: console.warn });
-const pickSourceImage = new PickSourceImage({ picker: new IpcImageFilePicker(bridge.sourceImage), loadSourceImage });
+const loadSourceImages = new LoadSourceImages({ loadSourceImage, warn: console.warn });
+const pickSourceImages = new PickSourceImages({ picker: new IpcImageFilePicker(bridge.sourceImage), loadSourceImages });
 const exporter = new IpcPrintExporter(bridge.printExport);
 
 // ---- controles por feature ----
 const views = [
   mountImagePanel({
-    doc, pickSourceImage, loadSourceImage,
+    doc, pickSourceImages, loadSourceImages,
     pathForFile: bridge.sourceImage.pathForFile,
     onImage: setImage,
     onError: showError,

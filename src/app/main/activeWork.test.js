@@ -33,6 +33,34 @@ test('envolve métodos de um caso de uso sem mudar o resultado nem o `this`', as
   assert.equal(work.isIdle(), true);
 });
 
+test('métodos não contados continuam enxergando os campos privados do objeto', async () => {
+  class Picker {
+    #files = new Map([['t1', 'C:/a.jpg']]);
+
+    async pick() { return [...this.#files.keys()]; }
+
+    async read(token) { return this.#files.get(token); }
+  }
+  const tracked = createActiveWork().track(new Picker(), ['pick']);
+  assert.deepEqual(await tracked.pick(), ['t1']);
+  assert.equal(await tracked.read('t1'), 'C:/a.jpg');
+  assert.ok(tracked instanceof Picker);
+  assert.equal(tracked.constructor, Picker);
+});
+
+test('getters e setters do objeto enxergam os campos privados', () => {
+  class Counter {
+    #value = 1;
+
+    get value() { return this.#value; }
+
+    set value(v) { this.#value = v; }
+  }
+  const tracked = createActiveWork().track(new Counter(), []);
+  tracked.value = 5;
+  assert.equal(tracked.value, 5);
+});
+
 test('vários trabalhos ao mesmo tempo: só fica livre quando todos terminam', async () => {
   const work = createActiveWork();
   const releases = [];

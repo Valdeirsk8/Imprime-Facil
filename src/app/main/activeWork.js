@@ -22,9 +22,16 @@ export function createActiveWork() {
    * @returns {T}
    */
   function track(target, methods) {
-    const wrapped = Object.create(target);
-    for (const name of methods) wrapped[name] = (...args) => run(() => target[name](...args));
-    return wrapped;
+    // os demais métodos continuam chamados no próprio objeto: com Object.create, eles
+    // receberiam o embrulho como `this` e não enxergariam os campos privados (#campo)
+    return new Proxy(target, {
+      get(obj, name) {
+        if (methods.includes(name)) return (...args) => run(() => obj[name](...args));
+        const value = Reflect.get(obj, name, obj);
+        return typeof value === 'function' && name !== 'constructor' ? value.bind(obj) : value;
+      },
+      set: (obj, name, value) => Reflect.set(obj, name, value, obj),
+    });
   }
 
   return { run, track, isIdle: () => running === 0 };

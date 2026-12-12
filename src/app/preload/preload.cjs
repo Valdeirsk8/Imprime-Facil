@@ -7,6 +7,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   sourceImage: {
     pick: () => ipcRenderer.invoke('source-image:pick'),
+    read: (token) => ipcRenderer.invoke('source-image:read', token),
     /** Caminho no disco de um File arrastado para a janela ('' se indisponível). */
     pathForFile: (file) => {
       try { return webUtils.getPathForFile(file); } catch { return ''; }

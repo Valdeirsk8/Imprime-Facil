@@ -1,6 +1,8 @@
 // Adaptador: implementa PrintDocumentRenderer com a biblioteca pdf-lib.
 // JPEG e PNG são embutidos com os bytes originais (sem recompressão) e uma única
-// vez por documento; cada cópia apenas referencia o mesmo objeto de imagem.
+// vez por documento; cada cópia apenas referencia o objeto da sua imagem.
+// Com várias imagens, elas são embutidas uma de cada vez (nunca todas ao mesmo tempo),
+// para não multiplicar o pico de memória.
 //
 // O pdf-lib só é carregado (import dinâmico) na primeira geração de PDF: o processo
 // principal importa este adaptador antes de abrir a janela, e carregar o pdf-lib ali
@@ -22,15 +24,25 @@ export class PdfLibDocumentRenderer {
     doc.setCreator('Imprime Fácil');
     doc.setProducer('Imprime Fácil (pdf-lib)');
 
-    const image = job.image.format === 'jpeg'
-      ? await doc.embedJpg(job.image.bytes)
-      : await doc.embedPng(job.image.bytes);
-    const imagePx = { widthPx: job.image.widthPx, heightPx: job.image.heightPx };
-    const options = { shape: job.shape, cornerRadiusMm: job.cornerRadiusMm, framing: job.framing };
+    // cada imagem é embutida na primeira cópia que a usa
+    const embedded = new Map();
+    const embed = async (index) => {
+      if (!embedded.has(index)) {
+        const { bytes, format } = job.images[index];
+        embedded.set(index, format === 'jpeg' ? await doc.embedJpg(bytes) : await doc.embedPng(bytes));
+      }
+      return embedded.get(index);
+    };
 
     for (const slots of job.sheets) {
       const page = doc.addPage([mmToPt(job.page.widthMm), mmToPt(job.page.heightMm)]);
-      for (const slot of slots) drawCopy(pdf, page, image, placeCopy(slot, job.page.heightMm, imagePx, job.fitMode, options));
+      for (const slot of slots) {
+        const source = job.images[slot.imageIndex];
+        const placement = placeCopy(slot, job.page.heightMm, source, job.fitMode, {
+          shape: job.shape, cornerRadiusMm: job.cornerRadiusMm, framing: source.framing,
+        });
+        drawCopy(pdf, page, await embed(slot.imageIndex), placement);
+      }
       if (job.cutMarks) drawCutMarks(pdf, page, computeCutMarks(slots, job.page), job.page.heightMm);
     }
     return doc.save();

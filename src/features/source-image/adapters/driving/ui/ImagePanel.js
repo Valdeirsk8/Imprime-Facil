@@ -4,28 +4,30 @@ import { hasSupportedExtension } from '../../../domain/ImageFormat.js';
 /**
  * @param {{
  *   doc: Document,
- *   pickSourceImage: import('../../../application/PickSourceImage.js').PickSourceImage,
- *   loadSourceImage: import('../../../application/LoadSourceImage.js').LoadSourceImage,
+ *   pickSourceImages: import('../../../application/PickSourceImages.js').PickSourceImages,
+ *   loadSourceImages: import('../../../application/LoadSourceImages.js').LoadSourceImages,
  *   pathForFile: (file: File) => string,
  *   onImage: (loaded: import('../../../application/LoadSourceImage.js').LoadedImage) => void,
  *   onError: (message: string) => void,
  * }} deps
  */
-export function mountImagePanel({ doc, pickSourceImage, loadSourceImage, pathForFile, onImage, onError }) {
+export function mountImagePanel({ doc, pickSourceImages, loadSourceImages, pathForFile, onImage, onError }) {
   const $ = (id) => doc.getElementById(id);
   const win = doc.defaultView;
 
   async function run(load) {
     try {
-      const loaded = await load();
-      if (loaded) onImage(loaded);
+      const batch = await load();
+      if (!batch) return; // escolha cancelada
+      if (batch.loaded.length) onImage(batch.loaded[0]);
+      else if (batch.failed.length) onError(batch.failed[0].message);
     } catch (error) {
       console.error(error);
-      onError(error?.name === 'DomainError' ? error.message : 'Não consegui abrir essa imagem. Tente um arquivo JPG ou PNG.');
+      onError('Não consegui abrir essa imagem. Tente um arquivo JPG ou PNG.');
     }
   }
 
-  const pick = () => run(() => pickSourceImage.execute());
+  const pick = () => run(() => pickSourceImages.execute({ room: 1 }));
   $('pick').addEventListener('click', pick);
   $('empty').addEventListener('click', pick);
 
@@ -44,11 +46,11 @@ export function mountImagePanel({ doc, pickSourceImage, loadSourceImage, pathFor
     overlay.hidden = true;
     const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/') || hasSupportedExtension(f.name));
     if (!file) return onError('Esse arquivo não parece ser uma imagem.');
-    run(async () => loadSourceImage.execute({
+    run(() => loadSourceImages.execute([{
       name: file.name,
       path: pathForFile(file),
-      bytes: new Uint8Array(await file.arrayBuffer()),
-    }));
+      read: async () => new Uint8Array(await file.arrayBuffer()),
+    }]));
   });
 
   let shownUrl = null;

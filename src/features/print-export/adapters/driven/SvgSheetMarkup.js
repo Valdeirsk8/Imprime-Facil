@@ -15,20 +15,24 @@ const n = (v) => Number(v.toFixed(4)).toString();
 
 /**
  * @param {import('../../domain/PrintJob.js').PrintJob} job
- * @param {string} imageHref  endereço da imagem (ex.: arquivo ao lado do HTML). Este adaptador não faz I/O.
+ * @param {string[]} imageHrefs  endereço de cada imagem do trabalho, na mesma ordem
+ *   (ex.: arquivos ao lado do HTML). Este adaptador não faz I/O.
  * @returns {string} documento HTML completo
  */
-export function svgSheetMarkup(job, imageHref) {
+export function svgSheetMarkup(job, imageHrefs) {
   const { widthMm: W, heightMm: H } = job.page;
-  const imagePx = { widthPx: job.image.widthPx, heightPx: job.image.heightPx };
-  const placeOptions = { shape: job.shape, cornerRadiusMm: job.cornerRadiusMm, framing: job.framing };
-  const href = escapeAttr(imageHref);
+  if (imageHrefs.length !== job.images.length) throw new Error('Cada imagem do trabalho precisa de um endereço.');
+  const hrefs = imageHrefs.map(escapeAttr);
   let nextId = 0;
 
   const sheets = job.sheets.map((slots) => {
     const clips = [];
     const copies = slots.map((slot) => {
-      const p = placeCopy(slot, H, imagePx, job.fitMode, placeOptions);
+      const source = job.images[slot.imageIndex];
+      const p = placeCopy(slot, H, source, job.fitMode, {
+        shape: job.shape, cornerRadiusMm: job.cornerRadiusMm, framing: source.framing,
+      });
+      const href = hrefs[slot.imageIndex];
       const id = `c${nextId++}`;
       clips.push(`<clipPath id="${id}"><path d="${pathData(p.outline)}"/></clipPath>`);
       const { x, y, width, height } = p.image;

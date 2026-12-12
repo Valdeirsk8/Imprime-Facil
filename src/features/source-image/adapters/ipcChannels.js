@@ -2,4 +2,5 @@
 // (verificado por src/app/preload/preload.test.js).
 export const SourceImageChannels = Object.freeze({
   PICK: 'source-image:pick',
+  READ: 'source-image:read',
 });

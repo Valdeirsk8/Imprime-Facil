@@ -3,12 +3,16 @@
 
 /** @implements {import('../../application/ports.js').ImageFilePicker} */
 export class IpcImageFilePicker {
-  /** @param {{pick: () => Promise<any>}} bridge  window.api.sourceImage */
+  /** @param {{pick: () => Promise<any>, read: (token:string) => Promise<Uint8Array>}} bridge  window.api.sourceImage */
   constructor(bridge) {
     this.bridge = bridge;
   }
 
   pick() {
     return this.bridge.pick();
+  }
+
+  read(token) {
+    return this.bridge.read(token);
   }
 }

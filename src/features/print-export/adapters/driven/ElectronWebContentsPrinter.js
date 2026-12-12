@@ -1,6 +1,8 @@
 // Adaptador (processo principal): imprime as folhas pelo Chromium, sem diálogo.
 // As folhas viram SVG (SvgSheetMarkup) numa janela oculta e isolada, carregada de
-// arquivos temporários (HTML + imagem original), que são apagados no fim.
+// arquivos temporários (HTML + imagens originais), que são apagados no fim.
+// Os arquivos das imagens têm nomes gerados aqui (img-0.jpg, img-1.png…), nunca o
+// nome do arquivo do usuário.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,10 +50,10 @@ export class ElectronWebContentsPrinter {
     const dir = await mkdtemp(join(this.tempRoot, 'imprime-facil-'));
     let win = null;
     try {
-      const imageFile = job.image.format === 'png' ? 'imagem.png' : 'imagem.jpg';
+      const imageFiles = job.images.map((image, i) => `img-${i}.${image.format === 'png' ? 'png' : 'jpg'}`);
       const htmlPath = join(dir, 'folhas.html');
-      await writeFile(join(dir, imageFile), job.image.bytes);
-      await writeFile(htmlPath, svgSheetMarkup(job, imageFile));
+      for (const [i, image] of job.images.entries()) await writeFile(join(dir, imageFiles[i]), image.bytes);
+      await writeFile(htmlPath, svgSheetMarkup(job, imageFiles));
 
       win = new this.BrowserWindow({
         show: false,
@@ -61,9 +63,10 @@ export class ElectronWebContentsPrinter {
       win.webContents.on('will-navigate', (event) => event.preventDefault());
 
       await this.#withTimeout(win.loadFile(htmlPath));
-      // garante a imagem decodificada antes de imprimir (senão a folha pode sair em branco)
+      // garante as imagens decodificadas antes de imprimir (senão a folha pode sair em branco);
+      // uma de cada vez, para não segurar dezenas de fotos decodificadas ao mesmo tempo
       await this.#withTimeout(win.webContents.executeJavaScript(
-        `(() => { const i = new Image(); i.src = ${JSON.stringify(imageFile)}; return i.decode().then(() => true); })()`,
+        `(async () => { for (const src of ${JSON.stringify(imageFiles)}) { const i = new Image(); i.src = src; await i.decode(); } return true; })()`,
       ));
 
       const { success, reason } = await this.#withTimeout(new Promise((resolve, reject) => {

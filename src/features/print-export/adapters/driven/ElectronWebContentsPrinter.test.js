@@ -24,7 +24,7 @@ function fakeBrowserWindow({ printResult = [true, ''], hangPrint = false, crash 
         setWindowOpenHandler: (fn) => { self.openHandler = fn; },
         on: (event, fn) => { self.listeners[event] = fn; },
         once: (event, fn) => { self.listeners[event] = fn; },
-        executeJavaScript: async () => true,
+        executeJavaScript: async (code) => { self.scripts = [...(self.scripts ?? []), code]; return true; },
         print(options, callback) {
           self.printOptions = options;
           if (crash) { setImmediate(() => self.listeners['render-process-gone']({}, { reason: 'crashed' })); return; }
@@ -76,21 +76,34 @@ test('imprime numa janela oculta e isolada, a partir de arquivos temporários qu
   win.listeners['will-navigate']({ preventDefault: () => { prevented = true; } });
   assert.ok(prevented);
 
-  assert.deepEqual(win.files.sort(), ['folhas.html', 'imagem.jpg']);
-  assert.ok(win.snapshot.includes('<image href="imagem.jpg"'));
+  assert.deepEqual(win.files.sort(), ['folhas.html', 'img-0.jpg']);
+  assert.ok(win.snapshot.includes('<image href="img-0.jpg"'));
   assert.equal(win.printOptions.deviceName, 'HP');
   assert.equal(win.printOptions.landscape, true);
   assert.ok(win.destroyed);
   assert.deepEqual(readdirSync(root), [], 'a pasta temporária foi removida');
 }));
 
-test('PNG é gravado com a extensão certa e os bytes originais', () => withTempRoot(async (root) => {
+test('várias imagens: um arquivo por imagem, com nome gerado, extensão certa e os bytes originais', () => withTempRoot(async (root) => {
   const { FakeWindow, windows } = fakeBrowserWindow();
   const input = validJobInput();
-  input.image = { ...input.image, format: 'png' };
-  await new ElectronWebContentsPrinter({ BrowserWindow: FakeWindow, tempRoot: root })
-    .print(createPrintJob(input), { printerName: 'HP', media });
-  assert.ok(windows[0].files.includes('imagem.png'));
+  input.title = '..\\..\\fora.jpg';
+  input.images = [input.images[0], { bytes: new Uint8Array([7, 7, 7]), format: 'png', widthPx: 10, heightPx: 10 }];
+  input.layout.sheets[0].push({ x: 110, y: 5, width: 50, height: 50, rotated: false, imageIndex: 1 });
+  const win = await (async () => {
+    const printer = new ElectronWebContentsPrinter({ BrowserWindow: FakeWindow, tempRoot: root });
+    let files = null;
+    FakeWindow.prototype.loadFile = async function loadFile(path) {
+      this.loaded = path;
+      files = Object.fromEntries(readdirSync(join(path, '..')).map((f) => [f, readFileSync(join(path, '..', f))]));
+    };
+    await printer.print(createPrintJob(input), { printerName: 'HP', media });
+    return { ...windows[0], filesAtLoad: files };
+  })();
+  assert.deepEqual(Object.keys(win.filesAtLoad).sort(), ['folhas.html', 'img-0.jpg', 'img-1.png']);
+  assert.deepEqual([...win.filesAtLoad['img-1.png']], [7, 7, 7]);
+  assert.ok(win.snapshot.includes('<image href="img-0.jpg"') && win.snapshot.includes('<image href="img-1.png"'));
+  assert.ok(windows[0].scripts.some((code) => code.includes('["img-0.jpg","img-1.png"]')), 'espera decodificar todas as imagens');
 }));
 
 test('recusa da impressora vira DomainError e ainda limpa tudo', () => withTempRoot(async (root) => {

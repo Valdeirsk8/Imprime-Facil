@@ -53,6 +53,12 @@ test('avisos de atualização: só o dado chega à interface, e a inscrição po
   assert.equal(received.length, 1);
 });
 
+test('ler um arquivo escolhido envia o token pelo canal da feature', async () => {
+  const { api } = loadPreload();
+  assert.deepEqual(await api.sourceImage.read('tok-1'), { channel: SourceImageChannels.READ, args: ['tok-1'] });
+  assert.deepEqual(await api.sourceImage.pick(), { channel: SourceImageChannels.PICK, args: [] });
+});
+
 test('"Atualizar agora" e a situação vão pelos canais da feature', async () => {
   const { api } = loadPreload();
   assert.equal((await api.appUpdates.status()).channel, AppUpdatesChannels.STATUS);

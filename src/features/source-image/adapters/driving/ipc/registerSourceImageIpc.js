@@ -1,4 +1,5 @@
-// Adaptador de entrada (processo principal): expõe a escolha de arquivo via IPC.
+// Adaptador de entrada (processo principal): expõe a escolha de arquivos e a leitura
+// de cada arquivo escolhido via IPC.
 import { SourceImageChannels } from '../../ipcChannels.js';
 
 /**
@@ -7,4 +8,5 @@ import { SourceImageChannels } from '../../ipcChannels.js';
  */
 export function registerSourceImageIpc(ipcMain, { picker }) {
   ipcMain.handle(SourceImageChannels.PICK, () => picker.pick());
+  ipcMain.handle(SourceImageChannels.READ, (_event, token) => picker.read(token));
 }

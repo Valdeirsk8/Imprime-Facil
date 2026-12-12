@@ -49,7 +49,8 @@ function compose() {
   });
 
   registerSourceImageIpc(ipcMain, {
-    picker: work.track(new ElectronImageFileDialog({ dialog, getWindow }), ['pick']),
+    // ler os arquivos escolhidos também conta: "Atualizar agora" não fecha no meio de um lote
+    picker: work.track(new ElectronImageFileDialog({ dialog, getWindow }), ['pick', 'read']),
   });
 
   registerPrintExportIpc(ipcMain, {

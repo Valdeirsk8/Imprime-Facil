@@ -20,10 +20,16 @@
  */
 
 /**
- * Permite ao usuário escolher um arquivo de imagem.
+ * Arquivo escolhido no diálogo. Os bytes ficam no processo principal até serem pedidos
+ * (um por vez), e só arquivos escolhidos pelo usuário podem ser lidos.
+ * @typedef {{token:string, name:string, path:string}} PickedFile
+ */
+
+/**
+ * Permite ao usuário escolher arquivos de imagem (um ou vários).
  * @typedef {object} ImageFilePicker
- * @property {() => Promise<{name:string, path:string, bytes:Uint8Array} | null>} pick
- *   null quando o usuário cancela.
+ * @property {() => Promise<PickedFile[] | null>} pick  null quando o usuário cancela.
+ * @property {(token:string) => Promise<Uint8Array>} read  lê um arquivo escolhido (uma única vez).
  */
 
 export {};

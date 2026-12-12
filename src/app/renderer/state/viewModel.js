@@ -61,6 +61,9 @@ export function deriveView(state) {
     showFitChoice: Boolean(image) && !circle && !settings.lockAspect && !CopySize.matchesAspect(settings, aspect),
     showFraming: Boolean(image) && circle,
     layout,
+    // o que vai para a impressão: as imagens (cada uma com o seu enquadramento) e as cópias de cada
+    printImages: image ? [{ image, framing }] : [],
+    copiesEach: settings.quantity,
     canExport: Boolean(image && layout && layout.copiesPerSheet > 0),
     printSummary: layout ? printSummaryOf(settings, layout) : null,
     quality,
